@@ -39,6 +39,18 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
   protects the position at the next regular-hours open; the 3:50 PM run cancels it before
   selling.
 
+## Never hold overnight
+
+- Every position is closed the same day it is opened. Be flat by 3:55 PM New York (1:00 PM
+  early close: by 12:55 PM). No new buys after 3:30 PM, so there is always time to get out.
+- The 3:50 PM run sells anything still held; a backup run at 3:57 PM sells whatever the 3:50
+  run did not (it does nothing when already flat).
+- If a run finds shares held from a previous day (both afternoon runs missed), selling them is
+  the first thing it does once regular hours are open, at market, and no new buy is made that
+  day.
+- The good-till-cancelled stop-loss / take-profit is only a safety net for a missed exit, never
+  a reason to hold.
+
 ## Setup (every run)
 
 1. `git clone --depth 1 https://github.com/Husseinghosn/day-trader-skill` and work in it.
@@ -79,6 +91,10 @@ Given a cutoff time T (10:20 in the morning run; the afternoon run replays it wi
 
 ## Morning run, 10:20 AM ET
 
+0. Overnight check: if Robinhood shows any equity position (shares held from a previous day),
+   live: cancel its open OCO (`get_advanced_orders`, `cancel_advanced_order`), then sell all
+   of it at market (`review_equity_order`, `place_equity_order`); report it and make no new
+   buy today. Dry run: report it as an error (a dry run should never hold anything).
 1. If Robinhood shows an equity buy already placed today: stop (one trade a day). If settled
    cash is under $1, or Robinhood shows unsettled funds you would need for this buy: report
    "waiting for cash to settle" and stop.
@@ -108,6 +124,13 @@ Given a cutoff time T (10:20 in the morning run; the afternoon run replays it wi
   the exit (both in one bar: count the stop). Neither: exit at the latest close. Report entry,
   exit, why, and would-be P&L = shares x (exit - entry). Place nothing.
 
+## Backup flatten, 3:57 PM ET
+
+- Live: if Robinhood shows any equity position, do exactly the live afternoon steps (cancel the
+  OCO, sell all at market) and report "backup flatten: the 3:50 run did not close it". Nothing
+  held: report "flat" and stop. Never buy anything in this run.
+- Dry run: report "flat (dry run)" and stop.
+
 ## Report (every run)
 
 End with 3 lines: what happened, the trade or would-be trade and P&L, anything that needs the
@@ -115,6 +138,7 @@ user. Don't commit or push anything.
 
 ## Never
 
+- Hold a position overnight. Flat by 3:55 PM New York every trading day.
 - Trade outside regular market hours (9:30 AM to 4:00 PM New York on market days), or
   send any order marked extended_hours or all_day_hours.
 - Use leverage of any kind: margin, borrowed buying power, options, short sales, or
