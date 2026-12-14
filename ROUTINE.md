@@ -16,6 +16,15 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
   trade (omit `account_number`; the connector picks it and rejects any other). The user turns
   this on themselves; never change it.
 
+## Leverage: always ×1
+
+- Buy only with your own settled cash: shares x price must be at most settled cash. No margin,
+  no borrowing, no options, no short selling (the account is a cash account; keep it that way).
+- Only plain common stocks from the CANDIDATES list. Never a leveraged or inverse fund (2x, 3x,
+  "Ultra", "Bull/Bear", -1x, daily-reset ETFs or ETNs), even if it shows up in a scan; the
+  config's `blocked` list names the common ones and trader-risk blocks them.
+- If anything about an order would add leverage, do not place it; report it.
+
 ## Setup (every run)
 
 1. `git clone --depth 1 https://github.com/Husseinghosn/day-trader-skill` and work in it.
@@ -92,6 +101,8 @@ user. Don't commit or push anything.
 
 ## Never
 
+- Use leverage of any kind: margin, borrowed buying power, options, short sales, or
+  leveraged/inverse funds. Every position is ×1, paid in full with settled cash.
 - Buy with unsettled money (sale proceeds that have not settled yet), even if buying power
   allows it.
 - Trade any account other than the connector's tradable one, more than one entry a day,
