@@ -20,9 +20,13 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
 
 1. `git clone --depth 1 https://github.com/Husseinghosn/day-trader-skill` and work in it.
    `mkdir -p trader/state` and `cp trader-budget/config.robinhood.example.json trader/config.json`.
-2. Account state from Robinhood, never from memory: `get_portfolio` (buying_power),
-   `get_equity_positions`, `get_equity_orders` for today. Write `trader/portfolio.json` as
-   `{"cash": <buying_power>, "positions": [{"ticker": "F", "shares": 2}]}`.
+2. Account state from Robinhood, never from memory: `get_accounts` (the tradable account's
+   `unsettled_funds`), `get_portfolio` (`cash`, `buying_power`), `get_equity_positions`,
+   `get_equity_orders` for today.
+   **Settled cash only:** settled cash = the smaller of `buying_power` and
+   (`cash` - `unsettled_funds`), never below 0. Write `trader/portfolio.json` as
+   `{"cash": <settled cash>, "positions": [{"ticker": "F", "shares": 2}]}`, so sizing and the
+   risk check can only spend settled money. Report settled cash and unsettled funds every run.
 3. "Now" below is the current New York time as `YYYY-MM-DD HH:MM`. Today's 9:30 AM New York
    in UTC is 14:30Z in winter (EST) and 13:30Z in summer (EDT).
 
@@ -52,14 +56,18 @@ Given a cutoff time T (10:20 in the morning run; the afternoon run replays it wi
 
 ## Morning run, 10:20 AM ET
 
-1. If Robinhood shows an equity buy already placed today: stop (one trade a day).
+1. If Robinhood shows an equity buy already placed today: stop (one trade a day). If settled
+   cash is under $1, or Robinhood shows unsettled funds you would need for this buy: report
+   "waiting for cash to settle" and stop.
 2. The pick with T = now.
 3. `python3 trader-broker/ticket.py show`.
    - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
    - Live: read `get_trade_approval_setting` and report it. `python3 trader-broker/ticket.py
      approve --index 1 --reply "yes (scheduled routine; live_orders set by the user)"`, then
      exactly the printed calls: `review_equity_order`; any order_checks alert: stop and report;
-     else `place_equity_order` with the printed ref_id. Wait for the fill (`get_equity_orders`,
+     else `place_equity_order` with the printed ref_id. Right before placing, re-read
+     `get_accounts` / `get_portfolio`: if the order's cost (shares x price) is more than
+     settled cash, do not place it; report it. Wait for the fill (`get_equity_orders`,
      every minute, up to 10 minutes; not filled: cancel it, report, stop). Then
      `review_advanced_order` and `place_advanced_order` for the OCO with the filled quantity.
      If the OCO fails, sell the position at market (review then place) and report it.
@@ -84,6 +92,8 @@ user. Don't commit or push anything.
 
 ## Never
 
+- Buy with unsettled money (sale proceeds that have not settled yet), even if buying power
+  allows it.
 - Trade any account other than the connector's tradable one, more than one entry a day,
   options, margin or short sales.
 - Change `live_orders` or any limit, or skip the price check or risk check.

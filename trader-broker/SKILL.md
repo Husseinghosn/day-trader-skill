@@ -144,9 +144,11 @@ connector picks it when `account_number` is omitted, and rejects any other accou
 1. `cp trader-budget/config.robinhood.example.json trader/config.json`
    (`"broker": "robinhood"`, `"paper": false`; add `"account_number"` only to pin one). Size the
    limits to the real balance.
-2. Before sizing, sync the account: call `get_portfolio` and
-   `get_equity_positions` for the account and write `trader/portfolio.json` as
-   `{"cash": <buying_power>, "positions": [{"ticker": "F", "shares": 2}]}`.
+2. Before sizing, sync the account: call `get_accounts` (`unsettled_funds`),
+   `get_portfolio` and `get_equity_positions`, and write `trader/portfolio.json` as
+   `{"cash": <settled cash>, "positions": [{"ticker": "F", "shares": 2}]}`, where settled
+   cash is the smaller of `buying_power` and `cash` - `unsettled_funds`. Only settled cash
+   is ever spent: never buy with sale proceeds that have not settled.
 3. Call `get_trade_approval_setting`. If approvals are **off**, orders execute
    immediately and the user's typed yes is the only check: say so on every
    ticket. If on, `place_*` sends it to the user's Robinhood app to approve.
