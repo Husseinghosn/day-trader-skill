@@ -32,7 +32,6 @@ argument-hint: "[TICKER,TICKER,...]"
    ```
    Refresh the bars (steps 1-3) before each re-check: an offline file does not update itself.
 
-The scanner's output still says "Yahoo" in its header; the bars are Robinhood's.
 Interpolated (gap-fill) bars are dropped. Nothing is fetched by the script.
 
 ## Example
@@ -52,6 +51,7 @@ Wrote 4 Robinhood charts to trader/bars: AAL(10), RIVN(10), F(10), HBAN(10)
 - Only completed bars come back from Robinhood; the bar still forming is never in the file.
 - Bars are labeled by their start (UTC). A gap in the bars makes the scanner skip that chart.
 - If the connector is unavailable, say so; do not invent bars.
+- No bars at all for today means the market is closed (weekend or holiday): say so and stop.
 - One call takes up to 75 symbols with an interval; split a longer list into several files
   and pass them all to rhbars.py.
 
