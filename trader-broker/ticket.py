@@ -225,7 +225,9 @@ def rh_calls(order, cfg, today):
             raise TicketError("a bracket needs both take_profit_limit_price and stop_loss_stop_price")
         oco = {"symbol": entry["symbol"], "side": "sell", "quantity": entry.get("quantity"),
                "take_profit_limit_price": _str_num(tp), "stop_loss_stop_price": _str_num(sl),
-               "time_in_force": "gfd", "market_hours": "regular_hours"}
+               "time_in_force": "gtc", "market_hours": "regular_hours"}
+        # gtc: if the flat-by run is missed, the stop still protects the shares at the next
+        # regular-hours open instead of expiring at today's close. The flatten cancels it.
         if cfg.get("account_number"):
             oco["account_number"] = str(cfg["account_number"])
         calls.append({"tool": "review_advanced_order", "when": "once the buy has filled", "input": oco})

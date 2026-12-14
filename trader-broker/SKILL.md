@@ -166,7 +166,11 @@ trader-risk's fingerprint is unchanged):
 - Robinhood cannot attach the stop and target to the buy, so the position has
   no broker stop between steps 2 and 4: do steps 3-4 as soon as it fills. If it
   filled partly, use the filled quantity.
-- OCO prices must each be at least 0.25% from the market price and $0.10 apart.
+- OCO prices must each be at least 0.25% from the market price and $0.10 apart. The OCO is
+  good-till-cancelled (regular hours only), so it still protects the shares if the flatten
+  is missed; the flatten cancels it first.
+- Regular market hours only: every call uses `market_hours: "regular_hours"`; never place or
+  cancel outside 9:30 AM to 4:00 PM New York on a market day.
 - An alert in any review (buying power, halt, settlement): stop, tell the user,
   no placing without a new yes.
 - Re-send the same `ref_id` only to retry a call that failed in transit.

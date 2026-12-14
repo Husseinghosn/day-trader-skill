@@ -26,6 +26,9 @@ def test_bracket_becomes_entry_then_oco():
     oco = calls[3]["input"]
     assert oco["side"] == "sell" and oco["stop_loss_stop_price"] == "10.50"
     assert oco["ref_id"] != entry["ref_id"]
+    # regular hours only, and the OCO outlives a missed flatten run
+    assert all(c["input"]["market_hours"] == "regular_hours" for c in calls)
+    assert oco["time_in_force"] == "gtc"
 
 
 def test_ref_id_is_stable_per_order_and_day():

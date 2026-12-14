@@ -25,6 +25,20 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
   config's `blocked` list names the common ones and trader-risk blocks them.
 - If anything about an order would add leverage, do not place it; report it.
 
+## Regular market hours only
+
+- Place, cancel or change orders only during regular hours: 9:30 AM to 4:00 PM New York, on
+  market days (no weekends or NYSE holidays; 1:00 PM on early-close days).
+- Every order uses `market_hours: "regular_hours"`. Never `extended_hours` or `all_day_hours`,
+  never pre-market, after-hours or overnight trading.
+- New buys only inside the entry window in `trader/config.json` (9:45 AM to 3:30 PM); the
+  risk check blocks anything outside it.
+- Right before any `place_*` or `cancel_*` call, check the New York time. Outside regular hours:
+  place nothing (a market order would queue for the next open), report it, and stop.
+- The stop-loss / take-profit OCO is good-till-cancelled, so if a run is missed it still
+  protects the position at the next regular-hours open; the 3:50 PM run cancels it before
+  selling.
+
 ## Setup (every run)
 
 1. `git clone --depth 1 https://github.com/Husseinghosn/day-trader-skill` and work in it.
@@ -101,6 +115,8 @@ user. Don't commit or push anything.
 
 ## Never
 
+- Trade outside regular market hours (9:30 AM to 4:00 PM New York on market days), or
+  send any order marked extended_hours or all_day_hours.
 - Use leverage of any kind: margin, borrowed buying power, options, short sales, or
   leveraged/inverse funds. Every position is ×1, paid in full with settled cash.
 - Buy with unsettled money (sale proceeds that have not settled yet), even if buying power
