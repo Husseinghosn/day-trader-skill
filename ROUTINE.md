@@ -1,0 +1,94 @@
+# Day Trader scheduled routine
+
+Followed by two weekday scheduled runs (10:20 AM and 3:50 PM New York time). Each run starts
+in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
+carried between runs; the broker (Robinhood) is the record of what was traded.
+
+## Mode
+
+`live_orders` in `trader-budget/config.robinhood.example.json`:
+
+- `false` (**dry run**, the default): run every step on real data, but never call
+  `place_equity_order`, `place_advanced_order`, `cancel_advanced_order` or any other order
+  tool. Report the trade that would have been placed and, in the afternoon, how it would have
+  ended.
+- `true` (**live**): place real orders on the Robinhood account the connector lets Claude
+  trade (omit `account_number`; the connector picks it and rejects any other). The user turns
+  this on themselves; never change it.
+
+## Setup (every run)
+
+1. `git clone --depth 1 https://github.com/Husseinghosn/day-trader-skill` and work in it.
+   `mkdir -p trader/state` and `cp trader-budget/config.robinhood.example.json trader/config.json`.
+2. Account state from Robinhood, never from memory: `get_portfolio` (buying_power),
+   `get_equity_positions`, `get_equity_orders` for today. Write `trader/portfolio.json` as
+   `{"cash": <buying_power>, "positions": [{"ticker": "F", "shares": 2}]}`.
+3. "Now" below is the current New York time as `YYYY-MM-DD HH:MM`. Today's 9:30 AM New York
+   in UTC is 14:30Z in winter (EST) and 13:30Z in summer (EDT).
+
+Market data comes from **Robinhood** (`get_equity_historicals`, `get_equity_quotes`,
+`get_earnings_calendar`). Yahoo is only the optional cross-check in the price check. If Yahoo
+answers 429 or refuses, never retry it with a browser user-agent or any disguise.
+
+## The pick (same steps in both runs)
+
+Given a cutoff time T (10:20 in the morning run; the afternoon run replays it with T = 10:20):
+
+1. Bars: `get_equity_historicals` for all CANDIDATES (one call), `interval: "5minute"`,
+   `start_time` today 9:30 AM New York in UTC, `end_time` T in UTC. Save the whole response to
+   `trader/rh_bars.json`, then `python3 trader-rhdata/rhbars.py trader/rh_bars.json`.
+   No bars (weekend, holiday): report "market closed", stop.
+2. Scan: `python3 trader-scanner/scan.py orb --offline trader/bars --now "<today> T" --min-price 1`.
+3. Go down the hits in the order listed; take the first priced at most $28 that passes 4-6.
+   None passes: report "no trade" with each reason, stop.
+4. Earnings: `get_earnings_calendar` for the symbol; skip it if it reports today or before
+   tomorrow's open.
+5. `python3 trader-entry/entry.py check SYM --offline trader/bars --now "<today> T" --write`
+   must say TRIGGERED, then `python3 trader-exit/exit.py plan --stop or-mid --target 1R --write`.
+6. Morning run only: `get_equity_quotes [SYM]`, save to `trader/rh_quotes.json`, run
+   `python3 trader-pricecheck/pricecheck.py --rh trader/rh_quotes.json --yahoo-optional`
+   (FLAGGED: skip it), then `python3 trader-budget/size.py --write` and
+   `python3 trader-risk/check.py` (anything but PASS: skip it).
+
+## Morning run, 10:20 AM ET
+
+1. If Robinhood shows an equity buy already placed today: stop (one trade a day).
+2. The pick with T = now.
+3. `python3 trader-broker/ticket.py show`.
+   - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
+   - Live: read `get_trade_approval_setting` and report it. `python3 trader-broker/ticket.py
+     approve --index 1 --reply "yes (scheduled routine; live_orders set by the user)"`, then
+     exactly the printed calls: `review_equity_order`; any order_checks alert: stop and report;
+     else `place_equity_order` with the printed ref_id. Wait for the fill (`get_equity_orders`,
+     every minute, up to 10 minutes; not filled: cancel it, report, stop). Then
+     `review_advanced_order` and `place_advanced_order` for the OCO with the filled quantity.
+     If the OCO fails, sell the position at market (review then place) and report it.
+
+## Afternoon run, 3:50 PM ET
+
+- Live: if Robinhood shows shares bought today still held: find the open OCO
+  (`get_advanced_orders`), `cancel_advanced_order`, check `shares_available_for_sells`, then
+  `review_equity_order` and `place_equity_order` (market sell, all shares). Report the fill and
+  the day's P&L from Robinhood's orders. Nothing held: report how today's trade ended.
+- Dry run: replay the pick with T = 10:20 (same data, same pick). No pick: report "no trade
+  today". Otherwise size it like `size.py` would (shares = floor(max_loss_per_trade_usd /
+  (entry - stop)), capped by max_order_usd / entry). Get 5-minute bars from 10:20 to now; the
+  first bar whose low is at or under the stop, or whose high is at or over the target, decides
+  the exit (both in one bar: count the stop). Neither: exit at the latest close. Report entry,
+  exit, why, and would-be P&L = shares x (exit - entry). Place nothing.
+
+## Report (every run)
+
+End with 3 lines: what happened, the trade or would-be trade and P&L, anything that needs the
+user. Don't commit or push anything.
+
+## Never
+
+- Trade any account other than the connector's tradable one, more than one entry a day,
+  options, margin or short sales.
+- Change `live_orders` or any limit, or skip the price check or risk check.
+- Place anything when a review returns an alert.
+
+## Candidates
+
+F,SOFI,NIO,RIVN,LCID,AAL,CCL,NCLH,SNAP,PINS,T,PFE,KEY,RF,HBAN,PLUG,RKLB,ACHR,JOBY,MARA,RIOT,CLSK,NOK,GRAB,KMI,WBD,SIRI,OPEN,SOUN,BB,TLRY,KGC,AG,HL,PBR,ET,SNDL,LUMN,XPEV,LI,JBLU,BBD,ITUB,VALE,ERIC,INTC,CSX,CMCSA
