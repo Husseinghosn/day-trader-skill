@@ -1,7 +1,7 @@
 # Day Trader scheduled routine
 
-Followed by weekday scheduled runs, New York time: trade runs every 30 minutes from 10:20 AM
-to 2:50 PM (10:20, 10:50, 11:20, ... 2:50) until the day's one trade is made, the 3:50 PM
+Followed by weekday scheduled runs, New York time: trade runs every hour from 10:20 AM
+to 2:20 PM (10:20, 11:20, 12:20, 1:20, 2:20) until the day's one trade is made, the 3:50 PM
 afternoon run, and the 3:57 PM backup flatten. Each run starts in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
 carried between runs; the broker (Robinhood) is the record of what was traded.
 
@@ -96,7 +96,7 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    `python3 trader-risk/check.py` (anything but PASS, or zero shares: skip it, go to the next
    hit). Never place a ticket whose entry is a stale breakout price.
 
-## Trade runs, every 30 minutes, 10:20 AM to 2:50 PM ET
+## Trade runs, every hour, 10:20 AM to 2:20 PM ET
 
 0. Overnight check: if Robinhood shows any equity position (shares held from a previous day),
    live: cancel its open OCO (`get_advanced_orders`, `cancel_advanced_order`), then sell all
