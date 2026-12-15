@@ -1,7 +1,8 @@
 # Day Trader scheduled routine
 
-Followed by two weekday scheduled runs (10:20 AM and 3:50 PM New York time). Each run starts
-in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
+Followed by weekday scheduled runs, New York time: trade runs every 30 minutes from 10:20 AM
+to 2:50 PM (10:20, 10:50, 11:20, ... 2:50) until the day's one trade is made, the 3:50 PM
+afternoon run, and the 3:57 PM backup flatten. Each run starts in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
 carried between runs; the broker (Robinhood) is the record of what was traded.
 
 ## Mode
@@ -71,31 +72,39 @@ answers 429 or refuses, never retry it with a browser user-agent or any disguise
 
 ## The pick (same steps in both runs)
 
-Given a cutoff time T (10:20 in the morning run; the afternoon run replays it with T = 10:20):
+Given a cutoff time T (now in a trade run; the afternoon dry run replays it with T = 10:20):
 
 1. Bars: `get_equity_historicals` for all CANDIDATES (one call), `interval: "5minute"`,
    `start_time` today 9:30 AM New York in UTC, `end_time` T in UTC. Save the whole response to
    `trader/rh_bars.json`, then `python3 trader-rhdata/rhbars.py trader/rh_bars.json`.
    No bars (weekend, holiday): report "market closed", stop.
 2. Scan: `python3 trader-scanner/scan.py orb --offline trader/bars --now "<today> T" --min-price 1`.
-3. Go down the hits in the order listed; take the first priced at most $28 that passes 4-6.
-   None passes: report "no trade" with each reason, stop.
+3. Go down the hits in the order listed; take the first priced at most $28 that passes 4-7.
+   None passes: report "no trade" with each reason (the next trade run looks again), stop.
 4. Earnings: `get_earnings_calendar` for the symbol; skip it if it reports today or before
    tomorrow's open.
 5. `python3 trader-entry/entry.py check SYM --offline trader/bars --now "<today> T" --write`
    must say TRIGGERED, then `python3 trader-exit/exit.py plan --stop or-mid --target 1R --write`.
-6. Morning run only: `get_equity_quotes [SYM]`, save to `trader/rh_quotes.json`, run
+6. Trade runs only: `get_equity_quotes [SYM]`, save to `trader/rh_quotes.json`, run
    `python3 trader-pricecheck/pricecheck.py --rh trader/rh_quotes.json --yahoo-optional`
-   (FLAGGED: skip it), then `python3 trader-budget/size.py --write` and
-   `python3 trader-risk/check.py` (anything but PASS: skip it).
+   (FLAGGED: skip it).
+7. Trade runs only, **live price vs. stop**: take Robinhood's live price L for SYM (the price
+   pricecheck wrote to `trader/prices.json`). If L is at or below the plan's stop, skip it
+   ("already below its stop") and go to the next hit. Otherwise re-plan from the live price:
+   `python3 trader-exit/exit.py plan --stop or-mid --target 1R --entry L --write` (same stop,
+   target = L + (L - stop)), then `python3 trader-budget/size.py --write` and
+   `python3 trader-risk/check.py` (anything but PASS, or zero shares: skip it, go to the next
+   hit). Never place a ticket whose entry is a stale breakout price.
 
-## Morning run, 10:20 AM ET
+## Trade runs, every 30 minutes, 10:20 AM to 2:50 PM ET
 
 0. Overnight check: if Robinhood shows any equity position (shares held from a previous day),
    live: cancel its open OCO (`get_advanced_orders`, `cancel_advanced_order`), then sell all
    of it at market (`review_equity_order`, `place_equity_order`); report it and make no new
    buy today. Dry run: report it as an error (a dry run should never hold anything).
-1. If Robinhood shows an equity buy already placed today: stop (one trade a day). If settled
+1. One trade a day: if Robinhood shows an equity buy today that filled (fully or partly) or is
+   still open/pending, report "already traded today" and stop. Also stop if any position is
+   held. A buy that was cancelled with nothing filled does not count. If settled
    cash is under $1, or Robinhood shows unsettled funds you would need for this buy: report
    "waiting for cash to settle" and stop.
 2. The pick with T = now.
@@ -117,7 +126,7 @@ Given a cutoff time T (10:20 in the morning run; the afternoon run replays it wi
   (`get_advanced_orders`), `cancel_advanced_order`, check `shares_available_for_sells`, then
   `review_equity_order` and `place_equity_order` (market sell, all shares). Report the fill and
   the day's P&L from Robinhood's orders. Nothing held: report how today's trade ended.
-- Dry run: replay the pick with T = 10:20 (same data, same pick). No pick: report "no trade
+- Dry run: replay the pick with T = 10:20 (the first trade run) (same data, same pick). No pick: report "no trade
   today". Otherwise size it like `size.py` would (shares = floor(max_loss_per_trade_usd /
   (entry - stop)), capped by max_order_usd / entry). Get 5-minute bars from 10:20 to now; the
   first bar whose low is at or under the stop, or whose high is at or over the target, decides
