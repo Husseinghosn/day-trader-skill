@@ -90,6 +90,6 @@
   "allow_short": false,
   "pdt_guard": false,
   "sec_user_agent": "Your Name you@example.com",
-  "live_orders": false,
+  "live_orders": true,
   "leverage": 1
 }
