@@ -1,8 +1,7 @@
 # Day Trader scheduled routine
 
 Followed by weekday scheduled runs, New York time: trade runs every hour from 10:20 AM
-to 2:20 PM (10:20, 11:20, 12:20, 1:20, 2:20), each buying every signal that settled cash can
-pay for, the 3:50 PM
+to 2:20 PM (10:20, 11:20, 12:20, 1:20, 2:20) until the day's one trade is made, the 3:50 PM
 afternoon run, and the 3:57 PM backup flatten. Each run starts in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
 carried between runs; the broker (Robinhood) is the record of what was traded.
 
@@ -80,10 +79,8 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    `trader/rh_bars.json`, then `python3 trader-rhdata/rhbars.py trader/rh_bars.json`.
    No bars (weekend, holiday): report "market closed", stop.
 2. Scan: `python3 trader-scanner/scan.py orb --offline trader/bars --now "<today> T" --min-price 1`.
-3. Go down the hits in the order listed. A hit is a buy if it is priced at most $28, is not
-   already held, and passes 4-7. Trade runs buy every such hit, one at a time, while settled
-   cash covers at least one share (see the trade runs). None passes: report "no trade" with
-   each reason (the next trade run looks again), stop.
+3. Go down the hits in the order listed; take the first priced at most $28 that passes 4-7.
+   None passes: report "no trade" with each reason (the next trade run looks again), stop.
 4. Earnings: `get_earnings_calendar` for the symbol; skip it if it reports today or before
    tomorrow's open.
 5. `python3 trader-entry/entry.py check SYM --offline trader/bars --now "<today> T" --write`
@@ -105,20 +102,13 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    live: cancel its open OCO (`get_advanced_orders`, `cancel_advanced_order`), then sell all
    of it at market (`review_equity_order`, `place_equity_order`); report it and make no new
    buy today. Dry run: report it as an error (a dry run should never hold anything).
-1. **No daily trade count. Settled cash is the only limit on how many trades (a must).** Every
-   trade run buys every signal that passes the pick, as many as settled cash pays for, and
-   positions from earlier runs today stay open alongside new ones (each with its own OCO).
-   - If a buy order from an earlier run is still open/pending, wait for it (a pending buy
-     already holds cash) and do not buy that symbol again; a symbol already held is skipped.
-   - If settled cash is less than the price of one share of the cheapest hit, report
-     "waiting for cash to settle" (with settled cash and unsettled funds) and stop. Never use
-     unsettled sale proceeds, even if buying power shows them: in a cash account that is a
-     good-faith violation.
-   - Daily loss stays capped at `max_daily_loss_usd`: today's realized losses (from today's
-     filled Robinhood orders) + the max loss at the stop of every open position + this
-     trade's max loss must not go over it. Over it: skip the buy, report it, stop.
+1. One trade a day: if Robinhood shows an equity buy today that filled (fully or partly) or is
+   still open/pending, report "already traded today" and stop. Also stop if any position is
+   held. A buy that was cancelled with nothing filled does not count. If settled
+   cash is under $1, or Robinhood shows unsettled funds you would need for this buy: report
+   "waiting for cash to settle" and stop.
 2. The pick with T = now.
-3. For each buy, one at a time: `python3 trader-broker/ticket.py show`.
+3. `python3 trader-broker/ticket.py show`.
    - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
    - Live: read `get_trade_approval_setting` and report it. `python3 trader-broker/ticket.py
      approve --index 1 --reply "yes (scheduled routine; live_orders set by the user)"`, then
@@ -129,19 +119,13 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
      every minute, up to 10 minutes; not filled: cancel it, report, stop). Then
      `review_advanced_order` and `place_advanced_order` for the OCO with the filled quantity.
      If the OCO fails, sell the position at market (review then place) and report it.
-4. After each buy: re-read `get_accounts` / `get_portfolio`, recompute settled cash, rewrite
-   `trader/portfolio.json` (cash and held positions), and continue with the next hit from
-   step 3 of the pick (its own price check, live-price re-plan, sizing and risk check). Stop
-   when there are no more hits or settled cash no longer covers one share, or at 3:30 PM.
-5. Report every buy (symbol, shares, fill, stop, target) and the settled cash left.
 
 ## Afternoon run, 3:50 PM ET
 
-- Live: for EVERY position Robinhood shows held (there can be several): find its open OCO
+- Live: if Robinhood shows shares bought today still held: find the open OCO
   (`get_advanced_orders`), `cancel_advanced_order`, check `shares_available_for_sells`, then
-  `review_equity_order` and `place_equity_order` (market sell, all shares). Report each fill
-  and the day's total P&L from Robinhood's orders. Nothing held: report how today's trades
-  ended.
+  `review_equity_order` and `place_equity_order` (market sell, all shares). Report the fill and
+  the day's P&L from Robinhood's orders. Nothing held: report how today's trade ended.
 - Dry run: replay the pick with T = 10:20 (the first trade run) (same data, same pick). No pick: report "no trade
   today". Otherwise size it like `size.py` would (shares = floor(max_loss_per_trade_usd /
   (entry - stop)), capped by max_order_usd / entry). Get 5-minute bars from 10:20 to now; the
@@ -151,8 +135,8 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
 
 ## Backup flatten, 3:57 PM ET
 
-- Live: if Robinhood shows any equity position, do exactly the live afternoon steps for every
-  position held (cancel its OCO, sell all at market) and report "backup flatten: the 3:50 run did not close it". Nothing
+- Live: if Robinhood shows any equity position, do exactly the live afternoon steps (cancel the
+  OCO, sell all at market) and report "backup flatten: the 3:50 run did not close it". Nothing
   held: report "flat" and stop. Never buy anything in this run.
 - Dry run: report "flat (dry run)" and stop.
 
@@ -170,8 +154,8 @@ user. Don't commit or push anything.
   leveraged/inverse funds. Every position is ×1, paid in full with settled cash.
 - Buy with unsettled money (sale proceeds that have not settled yet), even if buying power
   allows it.
-- Trade any account other than the connector's tradable one, options, margin or short sales.
-- Buy more than settled cash covers. There is no daily trade count; settled cash is the limit.
+- Trade any account other than the connector's tradable one, more than one entry a day,
+  options, margin or short sales.
 - Change `live_orders` or any limit, or skip the price check or risk check.
 - Place anything when a review returns an alert.
 
