@@ -92,7 +92,13 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    pricecheck wrote to `trader/prices.json`). If L is at or below the plan's stop, skip it
    ("already below its stop") and go to the next hit. Otherwise re-plan from the live price:
    `python3 trader-exit/exit.py plan --stop or-mid --target 1R --entry L --write` (same stop,
-   target = L + (L - stop)), then `python3 trader-budget/size.py --write` and
+   target = L + (L - stop)).
+   **Robinhood OCO minimum spread:** Robinhood rejects a stop-loss / take-profit pair whose
+   prices are less than $0.10 apart (OCO_SUB_ORDER_CONSTRAINT_ERROR). If target - stop is under
+   $0.10, raise the target to stop + $0.10 and re-plan:
+   `python3 trader-exit/exit.py plan --stop or-mid --target price:<stop + 0.10> --entry L --write`.
+   Never move the stop to make room (that would raise the max loss); reward:risk only goes up.
+   Then `python3 trader-budget/size.py --write` and
    `python3 trader-risk/check.py` (anything but PASS, or zero shares: skip it, go to the next
    hit). Never place a ticket whose entry is a stale breakout price.
 
@@ -112,7 +118,10 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
    - Live: read `get_trade_approval_setting` and report it. `python3 trader-broker/ticket.py
      approve --index 1 --reply "yes (scheduled routine; live_orders set by the user)"`, then
-     exactly the printed calls: `review_equity_order`; any order_checks alert: stop and report;
+     exactly the printed calls. **First**, before buying, `review_advanced_order` for the OCO
+     (the printed stop and target, the planned quantity): if it fails or alerts, nothing has
+     been bought, so skip this symbol, report why, and go back to the pick for the next hit.
+     Then `review_equity_order`; any order_checks alert: stop and report;
      else `place_equity_order` with the printed ref_id. Right before placing, re-read
      `get_accounts` / `get_portfolio`: if the order's cost (shares x price) is more than
      settled cash, do not place it; report it. Wait for the fill (`get_equity_orders`,
