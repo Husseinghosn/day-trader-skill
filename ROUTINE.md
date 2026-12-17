@@ -136,7 +136,8 @@ completed bar ends at 9:45, wait one minute and fetch the bars again, once).
 3. For each buy, one at a time: `python3 trader-broker/ticket.py show`.
    - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
    - Live: read `get_trade_approval_setting` and report it. `python3 trader-broker/ticket.py
-     approve --index 1 --reply "yes (scheduled routine; live_orders set by the user)"`, then
+     standing --index 1` (records the account owner's standing approval, `live_orders: true`;
+     never write a "yes" in the user's name with `approve`), then
      exactly the printed calls. **First**, before buying, `review_advanced_order` for the OCO
      (the printed stop and target, the planned quantity): if it fails or alerts, nothing has
      been bought, so skip this symbol, report why, and go back to the pick for the next hit.

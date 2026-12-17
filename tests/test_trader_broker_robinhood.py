@@ -62,3 +62,26 @@ def test_fingerprint_unchanged_by_broker_choice():
     assert ticket.fingerprint(BRACKET) == ticket.fingerprint(dict(BRACKET))
     j = ticket.ticket_json(BRACKET, 1, CFG, None, {"orders": []}, "2026-12-14")
     assert j["tool"] == "place_equity_order" and j["ready"] is False
+
+
+class _Args:
+    index = 1
+    reply = None
+
+
+@pytest.mark.parametrize("cfg", [dict(CFG, live_orders=False), dict(CFG, live_orders=True, paper=True),
+                                 {"broker": "alpaca", "paper": False, "live_orders": True}])
+def test_standing_needs_robinhood_live_orders(monkeypatch, cfg):
+    monkeypatch.setattr(ticket, "_load", lambda a: ([BRACKET], cfg, {}, {}, "2026-12-17", None))
+    with pytest.raises(ticket.TicketError):
+        ticket.cmd_standing(_Args())
+
+
+def test_standing_records_owner_setting_not_a_user_reply(monkeypatch):
+    cfg = dict(CFG, live_orders=True)
+    seen = {}
+    monkeypatch.setattr(ticket, "_load", lambda a: ([BRACKET], cfg, {}, {}, "2026-12-17", None))
+    monkeypatch.setattr(ticket, "cmd_approve", lambda a, standing=False: seen.update(reply=a.reply, standing=standing) or 0)
+    assert ticket.cmd_standing(_Args()) == 0
+    assert seen == {"reply": ticket.STANDING_REPLY, "standing": True}
+    assert "account owner" in ticket.STANDING_REPLY

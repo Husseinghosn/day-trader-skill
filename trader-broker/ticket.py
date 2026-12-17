@@ -578,16 +578,33 @@ def cmd_show(a):
     return 0 if any_ready else 1
 
 
-def cmd_approve(a):
+STANDING_REPLY = "standing approval: live_orders true, set by the account owner in the config"
+
+
+def cmd_standing(a):
+    """Robinhood scheduled runs: the owner's standing approval is "live_orders": true in the
+    config. Records that (never a reply in the user's name) and prints the calls."""
+    orders, cfg, risk, state, today, now = _load(a)
+    if not is_robinhood(cfg):
+        raise TicketError("standing approval is for the Robinhood broker only")
+    if cfg.get("live_orders") is not True or cfg.get("paper", True):
+        raise TicketError("no standing approval: the config needs \"live_orders\": true and "
+                          "\"paper\": false, set by the account owner")
+    a.reply = STANDING_REPLY
+    return cmd_approve(a, standing=True)
+
+
+def cmd_approve(a, standing=False):
     orders, cfg, risk, state, today, now = _load(a)
     order = _pick(orders, a.index)
     ready, label, rv = status_of(order, risk, state, today)
     if not ready:
         raise TicketError("order %d is not ready: %s" % (a.index, label))
-    ok, why = parse_yes(a.reply, order, [o.get("symbol", "") for o in orders])
-    if not ok:
-        print("Not recorded: %s. Ask the user again with the ticket for order %d." % (why, a.index))
-        return 1
+    if not standing:
+        ok, why = parse_yes(a.reply, order, [o.get("symbol", "") for o in orders])
+        if not ok:
+            print("Not recorded: %s. Ask the user again with the ticket for order %d." % (why, a.index))
+            return 1
     loss, stop = max_loss(order)
     rec = {"at": ny_iso(now), "date": today, "index": a.index, "fingerprint": fingerprint(order),
            "symbol": str(order.get("symbol", "")).upper(), "side": order.get("side"),
@@ -596,7 +613,12 @@ def cmd_approve(a):
            "paper": bool(cfg.get("paper", True)), "broker": cfg.get("broker", "alpaca")}
     state.setdefault("orders", []).append(rec)
     write_json(a.state, state)
-    print("Recorded your yes for order %d: %s." % (a.index, plain(order)))
+    if standing:
+        rec["approval"] = "standing"
+        write_json(a.state, state)
+        print("Recorded the standing approval (live_orders) for order %d: %s." % (a.index, plain(order)))
+    else:
+        print("Recorded your yes for order %d: %s." % (a.index, plain(order)))
     if str(cfg.get("broker", "alpaca")).lower() == "ibkr":
         print("Now draft it with the Interactive Brokers connector; approve it in your IBKR account.")
     elif is_robinhood(cfg):
@@ -764,6 +786,10 @@ def main(argv=None):
     common(p)
     p.add_argument("--index", type=int, required=True)
     p.add_argument("--reply", required=True, help="the user's reply, word for word")
+    p = sub.add_parser("standing", help="Robinhood scheduled runs: use the owner's standing approval "
+                                         "(live_orders true in the config)")
+    common(p)
+    p.add_argument("--index", type=int, required=True)
     p = sub.add_parser("decline", help="record a no")
     common(p)
     p.add_argument("--index", type=int, required=True)
@@ -804,7 +830,8 @@ def main(argv=None):
         ap.print_help()
         return 1
     try:
-        return {"show": cmd_show, "approve": cmd_approve, "decline": cmd_decline, "result": cmd_result,
+        return {"show": cmd_show, "approve": cmd_approve, "standing": cmd_standing,
+                "decline": cmd_decline, "result": cmd_result,
                 "fill": cmd_fill, "flatten": cmd_flatten, "log": cmd_log}[a.cmd](a)
     except TicketError as e:
         print("ticket.py: %s" % e, file=sys.stderr)
