@@ -1,9 +1,9 @@
-# Future: settled-cash-only trading (NOT ACTIVE)
+# Settled-cash-only trading (ACTIVE since 2026-12-17)
 
-**Scheduled runs: do not follow this file. ROUTINE.md is the only routine. Today the limit is
-one trade a day.**
+**This rule is now part of ROUTINE.md, which is the only routine to follow. This file is
+background: why the rule waited a day and what to watch.**
 
-These are notes on a rule the account owner wants to turn on later: no daily trade count, with
+These are notes on a rule the account owner turned on 2026-12-17: no daily trade count, with
 settled cash as the only limit on how many trades a day. It was built and pushed on
 2026-12-16 (commit 7ff22ed), then reverted the same day, before any run used it, so it could
 wait until the simple one-trade cycle had been proven with real money.
