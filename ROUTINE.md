@@ -1,7 +1,7 @@
 # Day Trader scheduled routine
 
-Followed by weekday scheduled runs, New York time: trade runs every hour from 10:20 AM
-to 2:20 PM (10:20, 11:20, 12:20, 1:20, 2:20) until the day's one trade is made, the 3:50 PM
+Followed by weekday scheduled runs, New York time: trade runs at 9:50 AM (right after the
+first breakouts) and every hour from 10:20 AM to 2:20 PM (9:50, 10:20, 11:20, 12:20, 1:20, 2:20) until the day's one trade is made, the 3:50 PM
 afternoon run, and the 3:57 PM backup flatten. Each run starts in a fresh container: clone this repo, follow this file, report a short summary. Nothing is
 carried between runs; the broker (Robinhood) is the record of what was traded.
 
@@ -108,6 +108,10 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    hit). Never place a ticket whose entry is a stale breakout price.
 
 ## Trade runs, every hour, 10:20 AM to 2:20 PM ET
+
+The 9:50 AM run is a trade run too and follows this section exactly (T = now; only completed
+5-minute bars count, so at 9:50 the 9:45-9:50 bar may not be in yet: if Robinhood's latest
+completed bar ends at 9:45, wait one minute and fetch the bars again, once).
 
 0. Overnight check: if Robinhood shows any equity position (shares held from a previous day),
    live: cancel its open OCO (`get_advanced_orders`, `cancel_advanced_order`), then sell all
