@@ -93,10 +93,15 @@ Given a cutoff time T (now in a trade run; the afternoon dry run replays it with
    ("already below its stop") and go to the next hit. Otherwise re-plan from the live price:
    `python3 trader-exit/exit.py plan --stop or-mid --target 1R --entry L --write` (same stop,
    target = L + (L - stop)).
+   **Stop at most 2% below the entry:** keep the analysis's stop (the opening-range midpoint)
+   when it is within 2% of L. If it is more than 2% below L, cap it at 2%:
+   `python3 trader-exit/exit.py plan --stop pct:2 --target 1R --entry L --write`
+   (stop = L x 0.98, target 1R from that stop). A tighter analysis stop is kept as is; the stop
+   is never moved further than 2% below the entry. From here on "stop" is this final stop.
    **Robinhood OCO minimum spread:** Robinhood rejects a stop-loss / take-profit pair whose
    prices are less than $0.10 apart (OCO_SUB_ORDER_CONSTRAINT_ERROR). If target - stop is under
    $0.10, raise the target to stop + $0.10 and re-plan:
-   `python3 trader-exit/exit.py plan --stop or-mid --target price:<stop + 0.10> --entry L --write`.
+   `python3 trader-exit/exit.py plan --stop price:<stop> --target price:<stop + 0.10> --entry L --write`.
    Never move the stop to make room (that would raise the max loss); reward:risk only goes up.
    Then `python3 trader-budget/size.py --write` and
    `python3 trader-risk/check.py` (anything but PASS, or zero shares: skip it, go to the next
