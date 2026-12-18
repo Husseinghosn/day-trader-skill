@@ -65,14 +65,20 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
    **Daily loss limit, 10% of the day's settled cash:** `max_daily_loss_pct` (10) is a percent
    of the settled cash at the start of the trading day, fixed for the whole day (buys during
    the day do not shrink it). Each run starts fresh, so work it out from Robinhood every run:
-   day-start settled cash = settled cash now + the cost of every buy filled today (filled
-   quantity x average fill price, from today's `get_equity_orders`) + what each still-open buy
-   holds (quantity x its price). Sells don't count: their proceeds are unsettled. At 9:50 AM,
-   before any buy, it is just settled cash now. Limit = 10% of it, rounded down to the cent
-   (the risk check does the math).
-   **Loss used today** (`day_loss_used_usd`) = today's realized losses (each symbol bought and
-   sold today at a loss: its buy cost minus its sale proceeds; gains do not offset losses) +
-   for every position held now, shares x (average cost - the stop of its open OCO).
+   day-start settled cash = settled cash now + for every buy order today with filled quantity
+   over 0, in any state (filled, partly filled, cancelled): filled quantity x average fill
+   price, from today's `get_equity_orders`. Nothing else is added: not still-open buys (that
+   can only make the limit smaller, the safe side), not sells (their proceeds are unsettled).
+   At 9:50 AM, before any buy, it is just settled cash now. Limit = 10% of it, rounded down to
+   the cent (the risk check does the math).
+   **Loss used today** (`day_loss_used_usd`, a number, 0 or more; write `0` when there is
+   nothing, never leave it out: the risk check blocks every buy without it) = the sum of:
+   - realized losses: for each symbol traded today, per round trip (a buy and the sale that
+     closed it), buy cost minus net sale proceeds when that is a loss. Gains do not offset
+     losses.
+   - for every position held now: shares x (average cost - the stop of its open OCO), at
+     least 0. A position with no open OCO counts at its full cost (shares x average cost).
+   - for every buy order still open from an earlier run: its full cost (quantity x price).
    Write `trader/portfolio.json` as
    `{"cash": <settled cash>, "day_start_settled_cash": <day-start settled cash>,
    "day_loss_used_usd": <loss used today>, "positions": [{"ticker": "F", "shares": 2}]}`, so
@@ -164,10 +170,11 @@ completed bar ends at 9:45, wait one minute and fetch the bars again, once).
      every minute, up to 10 minutes; not filled: cancel it, report, stop). Then
      `review_advanced_order` and `place_advanced_order` for the OCO with the filled quantity.
      If the OCO fails, sell the position at market (review then place) and report it.
-4. After each buy: re-read `get_accounts` / `get_portfolio`, recompute settled cash and the
-   loss used today, rewrite `trader/portfolio.json` (cash, day-start settled cash, loss used
-   today and held positions), and continue with the next hit from
-   step 3 of the pick (its own price check, live-price re-plan, sizing and risk check). Stop
+4. After each buy (a must, before the next risk check): re-read `get_accounts` /
+   `get_portfolio` / `get_equity_orders`, recompute settled cash, day-start settled cash and
+   the loss used today (the new position counts at its OCO stop), rewrite
+   `trader/portfolio.json`. Never run `check.py` on a `trader/portfolio.json` written before
+   your last fill. Then continue with the next hit from step 3 of the pick (its own price check, live-price re-plan, sizing and risk check). Stop
    when there are no more hits or settled cash no longer covers one share, or at 3:30 PM.
 5. Report every buy (symbol, shares, fill, stop, target) and the settled cash left.
 

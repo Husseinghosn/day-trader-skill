@@ -92,7 +92,9 @@ How the numbers work:
   `trader/portfolio.json`, else the cash there now), rounded down to the cent,
   and it wins over `max_daily_loss_usd`. When the portfolio has
   `day_loss_used_usd` (realized losses plus open risk, from the broker), the
-  larger of it and the broker log counts as already used.
+  larger of it and the broker log counts as already used. In percent mode a
+  portfolio without a `day_loss_used_usd` of 0 or more blocks every entry
+  (exits still pass).
 - **The window** is New York time, worked out in the tool (daylight saving
   included), never from the computer's clock zone. Weekends and NYSE holidays
   are closed. On a 1:00 p.m. early close the window ends 3 hours earlier too.

@@ -52,7 +52,9 @@ What blocks an entry (on top):
                 it, of the cash there now, which is never more). With
                 "day_loss_used_usd" in trader/portfolio.json (today's realized
                 losses plus the risk at the stops of open positions, from the
-                broker), the larger of it and the broker log counts as used
+                broker), the larger of it and the broker log counts as used.
+                In percent mode a portfolio without a day_loss_used_usd of 0
+                or more blocks every entry
   trades        max_trades_per_day entries already placed today
   window        before no_entries_before or after no_entries_after (New York
                 time), or the market is closed (weekend, NYSE holiday, outside
@@ -434,11 +436,18 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                             "the daily loss" % (r.get("side"), r.get("symbol")))
         else:
             loss_today += ml
-    used_pf = _f((portfolio or {}).get("day_loss_used_usd"))
-    if used_pf is not None and used_pf > loss_today:
-        loss_today = used_pf
     daily, daily_how, daily_warns = daily_loss_limit(c, portfolio, acct)
     top_warn.extend(daily_warns)
+    raw_used = (portfolio or {}).get("day_loss_used_usd")
+    used_pf = _f(raw_used) if not isinstance(raw_used, bool) else None
+    used_missing = False
+    if used_pf is not None and used_pf >= 0:
+        if used_pf > loss_today:
+            loss_today = used_pf
+    elif daily_how is not None and portfolio is not None:
+        # percent mode on a real account: without the loss already used today the cap
+        # could ignore earlier runs, so no entry passes
+        used_missing = True
     placed_keys = {(str(r.get("symbol", "")).upper(), r.get("side")) for r in done_today}
     win_reasons, win_warns = window_check(now_et, c)
     pdt_n, pdt_list = day_trades(state, today) if c.get("pdt_guard") else (0, [])
@@ -657,6 +666,10 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                     elif min_rr:
                         later.append("reward:risk: no target to measure it against (min_reward_risk %s)"
                                      % _num(min_rr))
+            if used_missing:
+                later.append("daily loss: \"day_loss_used_usd\" is missing or not a number of 0 or more "
+                             "in trader/portfolio.json (%r), so the loss already used today is unknown"
+                             % (raw_used,))
             if daily is not None and max_loss is not None:
                 used = loss_today + batch_loss
                 if used + max_loss > daily + CENT:

@@ -325,7 +325,8 @@ class DailyLossPercent(unittest.TestCase):
                          (32, 30, 2, 100))
 
     def test_limit_is_10_percent_of_day_start_settled_cash_rounded_down(self):
-        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "positions": []})
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 0,
+                            "positions": []})
         self.assertEqual(verdicts(res), ["PASS"], reasons(res))
         self.assertEqual(res["today"]["daily_loss_limit"], 3.17)
         self.assertIn("$0 of $3.17 daily loss (10% of $31.72 settled cash at the start of today)",
@@ -349,18 +350,18 @@ class DailyLossPercent(unittest.TestCase):
         self.assertEqual(res["today"]["daily_loss_limit"], 3.17)
 
     def test_without_day_start_it_uses_the_cash_now_and_says_so(self):
-        res = self.run_one({"cash": 25.0, "positions": []})
+        res = self.run_one({"cash": 25.0, "day_loss_used_usd": 0, "positions": []})
         self.assertEqual(res["today"]["daily_loss_limit"], 2.5)
         self.assertTrue(any("no \"day_start_settled_cash\"" in w for w in res["warnings"]), res["warnings"])
 
     def test_the_percent_wins_over_a_dollar_limit(self):
-        res = self.run_one({"cash": 15.0, "day_start_settled_cash": 15.0, "positions": []},
+        res = self.run_one({"cash": 15.0, "day_start_settled_cash": 15.0, "day_loss_used_usd": 0, "positions": []},
                            c=self.rh(max_daily_loss_usd=100))
         self.assertEqual(verdicts(res), ["BLOCK"])                       # $2 > $1.50
         self.assertIn("over your $1.50 daily loss limit", reasons(res))
 
     def test_a_zero_limit_still_blocks(self):
-        res = self.run_one({"cash": 0, "day_start_settled_cash": 0, "positions": []})
+        res = self.run_one({"cash": 0, "day_start_settled_cash": 0, "day_loss_used_usd": 0, "positions": []})
         self.assertIn("daily loss:", reasons(res))
 
     def test_the_broker_log_counts_when_it_is_larger(self):
@@ -368,6 +369,43 @@ class DailyLossPercent(unittest.TestCase):
         res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 0.5,
                             "positions": []}, state=state)
         self.assertIn("daily loss: $1.50 already at risk today", reasons(res))
+
+    def test_missing_or_bad_loss_used_blocks_every_buy(self):
+        for bad in (None, -1, "abc", True):
+            pf = {"cash": 31.72, "day_start_settled_cash": 31.72, "positions": []}
+            if bad is not None:
+                pf["day_loss_used_usd"] = bad
+            res = self.run_one(pf)
+            self.assertEqual(verdicts(res), ["BLOCK"], bad)
+            self.assertIn("day_loss_used_usd\" is missing", reasons(res))
+
+    def test_missing_loss_used_never_blocks_an_exit(self):
+        pf = {"cash": 11.72, "day_start_settled_cash": 31.72, "positions": [{"ticker": "F", "shares": 2}]}
+        sell = {"symbol": "F", "side": "sell", "qty": "2", "type": "market", "time_in_force": "day"}
+        res = check.check([sell], self.rh(), portfolio=pf, prices={"F": 10.0}, now=self.NOW)
+        self.assertEqual(verdicts(res), ["PASS"], reasons(res))
+
+    def test_a_bad_day_start_falls_back_to_the_cash_now(self):
+        for bad in (-5, "abc"):
+            res = self.run_one({"cash": 20.0, "day_start_settled_cash": bad, "day_loss_used_usd": 0,
+                                "positions": []})
+            self.assertEqual(res["today"]["daily_loss_limit"], 2.0, bad)
+            self.assertTrue(any("day_start_settled_cash" in w for w in res["warnings"]))
+
+    def test_a_batch_counts_against_the_percent_limit(self):
+        pf = {"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 0, "positions": []}
+        o1 = bracket("F", 1, 10.00, 8.40, 11.60)                    # $1.60
+        o2 = bracket("SOFI", 1, 9.00, 7.40, 10.60)                  # $1.60, $3.20 together
+        res = check.check([o1, o2], self.rh(max_order_usd=30), portfolio=pf,
+                          prices={"F": 10.0, "SOFI": 9.0}, now=self.NOW)
+        self.assertEqual(verdicts(res), ["PASS", "BLOCK"])
+        self.assertIn("daily loss: $1.60 already at risk today plus $1.60", reasons(res, 1))
+
+    def test_the_percent_wins_when_the_dollar_limit_is_smaller(self):
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 1.5,
+                            "positions": []}, c=self.rh(max_daily_loss_usd=1))
+        self.assertEqual(verdicts(res), ["BLOCK"])                       # $3.50 > $3.17
+        self.assertIn("over your $3.17 daily loss limit", reasons(res))
 
     def test_no_percent_keeps_the_dollar_limit(self):
         c = self.rh(max_daily_loss_pct=None, max_daily_loss_usd=4)
