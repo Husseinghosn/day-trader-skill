@@ -301,6 +301,82 @@ class DayTradeChecks(unittest.TestCase):
         self.assertIn("extended hours needs a limit order", reasons(res))
 
 
+class DailyLossPercent(unittest.TestCase):
+    """The Robinhood routine's daily loss limit: 10% of the settled cash at the start of the day."""
+    RH_PATH = os.path.join(ROOT, "trader-budget", "config.robinhood.example.json")
+    NOW = at("2026-12-18 10:20")
+    F = bracket("F", 2, 10.00, 9.00, 11.00)          # $20 order, $2 max loss at the stop
+
+    def rh(self, **over):
+        with open(self.RH_PATH) as fh:
+            c = json.load(fh)
+        c.update(over)
+        return c
+
+    def run_one(self, pf, c=None, state=None):
+        return check.check([self.F], c or self.rh(), portfolio=pf, prices={"F": 10.0}, state=state, now=self.NOW)
+
+    def test_the_robinhood_config_uses_10_percent_and_nothing_else_moved(self):
+        c = self.rh()
+        self.assertEqual(c["max_daily_loss_pct"], 10)
+        self.assertNotIn("max_daily_loss_usd", c)
+        self.assertIs(c["live_orders"], True)
+        self.assertEqual((c["budget"], c["max_order_usd"], c["max_loss_per_trade_usd"], c["max_position_pct"]),
+                         (32, 30, 2, 100))
+
+    def test_limit_is_10_percent_of_day_start_settled_cash_rounded_down(self):
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "positions": []})
+        self.assertEqual(verdicts(res), ["PASS"], reasons(res))
+        self.assertEqual(res["today"]["daily_loss_limit"], 3.17)
+        self.assertIn("$0 of $3.17 daily loss (10% of $31.72 settled cash at the start of today)",
+                      res["results"][0]["info"][-1])
+
+    def test_loss_used_today_counts_and_blocks_past_the_limit(self):
+        pf = {"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 1.17, "positions": []}
+        self.assertEqual(verdicts(self.run_one(pf)), ["PASS"])          # 1.17 + 2 = 3.17, right at the limit
+        pf["day_loss_used_usd"] = 1.20
+        res = self.run_one(pf)
+        self.assertEqual(verdicts(res), ["BLOCK"])
+        self.assertIn("daily loss: $1.20 already at risk today plus $2 for this one = $3.20, over your $3.17 "
+                      "daily loss limit (10% of $31.72 settled cash at the start of today)", reasons(res))
+
+    def test_buys_during_the_day_do_not_shrink_the_limit(self):
+        # $20 already in an open F position from 9:50; settled cash now $11.72, the limit stays $3.17
+        pf = {"cash": 11.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 0.4, "positions": []}
+        o = bracket("SOFI", 1, 9.00, 8.20, 9.80)                   # $0.80 max loss
+        res = check.check([o], self.rh(), portfolio=pf, prices={"SOFI": 9.0}, now=self.NOW)
+        self.assertEqual(verdicts(res), ["PASS"], reasons(res))
+        self.assertEqual(res["today"]["daily_loss_limit"], 3.17)
+
+    def test_without_day_start_it_uses_the_cash_now_and_says_so(self):
+        res = self.run_one({"cash": 25.0, "positions": []})
+        self.assertEqual(res["today"]["daily_loss_limit"], 2.5)
+        self.assertTrue(any("no \"day_start_settled_cash\"" in w for w in res["warnings"]), res["warnings"])
+
+    def test_the_percent_wins_over_a_dollar_limit(self):
+        res = self.run_one({"cash": 15.0, "day_start_settled_cash": 15.0, "positions": []},
+                           c=self.rh(max_daily_loss_usd=100))
+        self.assertEqual(verdicts(res), ["BLOCK"])                       # $2 > $1.50
+        self.assertIn("over your $1.50 daily loss limit", reasons(res))
+
+    def test_a_zero_limit_still_blocks(self):
+        res = self.run_one({"cash": 0, "day_start_settled_cash": 0, "positions": []})
+        self.assertIn("daily loss:", reasons(res))
+
+    def test_the_broker_log_counts_when_it_is_larger(self):
+        state = {"orders": [placed("SOFI", day="2026-12-18", max_loss=1.5)]}
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 0.5,
+                            "positions": []}, state=state)
+        self.assertIn("daily loss: $1.50 already at risk today", reasons(res))
+
+    def test_no_percent_keeps_the_dollar_limit(self):
+        c = self.rh(max_daily_loss_pct=None, max_daily_loss_usd=4)
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 2.5,
+                            "positions": []}, c=c)
+        self.assertIn("over your $4 daily loss limit", reasons(res))
+        self.assertNotIn("settled cash at the start", reasons(res))
+
+
 class Exits(unittest.TestCase):
     PF = {"cash": 2086.56, "positions": [{"ticker": "TSLA", "shares": 8,
                                            "lots": [{"date": TODAY, "shares": 8, "cost": 2913.44}]}]}

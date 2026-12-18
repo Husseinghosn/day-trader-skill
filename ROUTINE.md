@@ -61,9 +61,24 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
    `unsettled_funds`), `get_portfolio` (`cash`, `buying_power`), `get_equity_positions`,
    `get_equity_orders` for today.
    **Settled cash only:** settled cash = the smaller of `buying_power` and
-   (`cash` - `unsettled_funds`), never below 0. Write `trader/portfolio.json` as
-   `{"cash": <settled cash>, "positions": [{"ticker": "F", "shares": 2}]}`, so sizing and the
-   risk check can only spend settled money. Report settled cash and unsettled funds every run.
+   (`cash` - `unsettled_funds`), never below 0.
+   **Daily loss limit, 10% of the day's settled cash:** `max_daily_loss_pct` (10) is a percent
+   of the settled cash at the start of the trading day, fixed for the whole day (buys during
+   the day do not shrink it). Each run starts fresh, so work it out from Robinhood every run:
+   day-start settled cash = settled cash now + the cost of every buy filled today (filled
+   quantity x average fill price, from today's `get_equity_orders`) + what each still-open buy
+   holds (quantity x its price). Sells don't count: their proceeds are unsettled. At 9:50 AM,
+   before any buy, it is just settled cash now. Limit = 10% of it, rounded down to the cent
+   (the risk check does the math).
+   **Loss used today** (`day_loss_used_usd`) = today's realized losses (each symbol bought and
+   sold today at a loss: its buy cost minus its sale proceeds; gains do not offset losses) +
+   for every position held now, shares x (average cost - the stop of its open OCO).
+   Write `trader/portfolio.json` as
+   `{"cash": <settled cash>, "day_start_settled_cash": <day-start settled cash>,
+   "day_loss_used_usd": <loss used today>, "positions": [{"ticker": "F", "shares": 2}]}`, so
+   sizing and the risk check can only spend settled money and the risk check enforces the
+   daily loss limit. Report settled cash, unsettled funds, day-start settled cash, the daily
+   loss limit and the loss used today every run.
 3. "Now" below is the current New York time as `YYYY-MM-DD HH:MM`. Today's 9:30 AM New York
    in UTC is 14:30Z in winter (EST) and 13:30Z in summer (EDT).
 
@@ -129,9 +144,10 @@ completed bar ends at 9:45, wait one minute and fetch the bars again, once).
      "waiting for cash to settle" (with settled cash and unsettled funds) and stop. Never use
      unsettled sale proceeds, even if buying power shows them: in a cash account that is a
      good-faith violation.
-   - Daily loss stays capped at `max_daily_loss_usd`: today's realized losses (from today's
-     filled Robinhood orders) + the max loss at the stop of every open position + this
-     trade's max loss must not go over it. Over it: skip the buy, report it, stop.
+   - Daily loss stays capped at 10% of the day-start settled cash (`max_daily_loss_pct`, see
+     Setup step 2): today's realized losses + the max loss at the stop of every open position
+     (`day_loss_used_usd`) + this trade's max loss must not go over it. The risk check blocks
+     a buy that would ("daily loss:"). Over it: skip the buy, report it, stop.
 2. The pick with T = now.
 3. For each buy, one at a time: `python3 trader-broker/ticket.py show`.
    - Dry run: report the ticket (symbol, shares, entry, stop, target, max loss). Place nothing.
@@ -148,8 +164,9 @@ completed bar ends at 9:45, wait one minute and fetch the bars again, once).
      every minute, up to 10 minutes; not filled: cancel it, report, stop). Then
      `review_advanced_order` and `place_advanced_order` for the OCO with the filled quantity.
      If the OCO fails, sell the position at market (review then place) and report it.
-4. After each buy: re-read `get_accounts` / `get_portfolio`, recompute settled cash, rewrite
-   `trader/portfolio.json` (cash and held positions), and continue with the next hit from
+4. After each buy: re-read `get_accounts` / `get_portfolio`, recompute settled cash and the
+   loss used today, rewrite `trader/portfolio.json` (cash, day-start settled cash, loss used
+   today and held positions), and continue with the next hit from
    step 3 of the pick (its own price check, live-price re-plan, sizing and risk check). Stop
    when there are no more hits or settled cash no longer covers one share, or at 3:30 PM.
 5. Report every buy (symbol, shares, fill, stop, target) and the settled cash left.

@@ -23,10 +23,12 @@ wait until the simple one-trade cycle had been proven with real money.
   holds cash).
 - Not enough settled cash for one share of the cheapest hit: report "waiting for cash to
   settle" with settled cash and unsettled funds, and stop.
-- Daily loss cap stays (`max_daily_loss_usd`, $4 when this was written): today's realized
-  losses (from today's filled Robinhood orders) + the max loss at the stop of every open
-  position + the new trade's max loss must not go over it. The risk check cannot see earlier
-  runs (each run is a fresh container), so the routine computes this from Robinhood.
+- Daily loss cap stays (`max_daily_loss_pct`, 10% of the settled cash at the start of the
+  day since 2026-12-18; it was a fixed $4 before): today's realized losses (from today's
+  filled Robinhood orders) + the max loss at the stop of every open position + the new
+  trade's max loss must not go over it. The risk check cannot see earlier runs (each run is a
+  fresh container), so the routine computes the day-start settled cash and the loss used
+  from Robinhood and writes them to `trader/portfolio.json`, where the risk check enforces it.
 - Everything else is unchanged: x1 leverage, regular hours only, no buys after 3:30 PM, flat
   by 3:55 PM, the live-price-vs-stop rule, the $28 price cap, the price and risk checks.
 
