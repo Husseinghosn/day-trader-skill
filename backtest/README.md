@@ -64,3 +64,19 @@ Jan 2025 - Dec 17 2026:
 Both swing results are within noise (t = 0.7 and 0.4). Every swing variant made money in
 2023 and 2025 and lost in 2022, 2024 and 2026. The candidate list was chosen in Dec 2026
 (survivorship bias). The S&P 500 (SPY) rose 23 % over the same out-of-sample period.
+
+## Round 3: five well-known strategies, live limits, $32 start
+
+Same data (daily bars 2021-11 to 2026-12-17, the 47 stocks the live scanner uses), every trade held at most 3 trading days, $1 to $28 stocks, live caps applied ($30 per order, $2 max loss per trade, 10% daily loss cap, 5% cash buffer, settled cash only). Costs: max($0.01, 0.05%) per side. Code: `famous.py`, numbers: `famous_results.json`.
+
+| Strategy (source) | In-sample 2021-11..2024 | Out-of-sample 2025..Dec 17 2026 | 2026 alone | Whole period |
+|---|---|---|---|---|
+| Opening range breakout (Crabel), the live routine | see round 1 | Aug to Dec 2026: $32 to $24.40 | | $32 to $17.30 (Mar to Dec 2026) |
+| Connors RSI(2) | $32 to $16.33 | $32 to $39.45 | $32 to $23.24 | $32 to $22.67 |
+| Bollinger band reversion (20, 2) | $32 to $26.74 | $32 to $21.00 | $32 to $24.21 | $32 to $15.09 |
+| Turtle System 1 (20-day breakout, 2N stop, 10-day low exit) | $32 to $35.28 | $32 to $44.69 | $32 to $26.91 | $32 to $65.21 |
+| Raschke Holy Grail (ADX 30, EMA20 pullback) | $32 to $14.60 | $32 to $46.94 | $32 to $44.99 | $32 to $13.98 |
+
+Each year is run from a fresh $32. Turtle by year: 2022 $26.63, 2023 $23.69, 2024 $34.59, 2025 $48.35, 2026 $26.91. Holy Grail by year: 2022 $31.73, 2023 $27.93, 2024 $15.57, 2025 $34.71, 2026 $44.99.
+
+Reading: Holy Grail has the best out-of-sample number but loses money over the whole period, so its out-of-sample result looks like luck. Turtle is the only one that makes money over the whole period, but it lost in 3 of 5 years, including 2026. The 47-stock list was chosen in Dec 2026, so every result is somewhat flattered (survivorship).
