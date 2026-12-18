@@ -37,3 +37,30 @@ for all 47 CANDIDATES, 203 trading days from 2026-03-02 to 2026-12-17. Robinhood
 With zero trading costs the raw signal is still -0.12 R a trade (9:50 only: -0.09 R).
 Every month from March to December is negative after costs. A 2R or 3R target, or no
 target at all, does not change the picture at the 9:50 run.
+
+## Round 2: tweaks and swing candidates (Dec 18)
+
+Settings picked on the early part, judged only on the later part. Raw view at $1,000 a trade.
+
+Day-trade tweaks (`daytweaks.py`), picked on Mar-Jul 2026, judged on Aug 3 - Dec 17 2026:
+
+| variant | trades | win | per trade | total | $32 account |
+| --- | --- | --- | --- | --- | --- |
+| as live | 3,196 | 33 % | -$4.07 | -$13,009 | $24.40 |
+| 9:50 only | 392 | 38 % | -$3.90 | -$1,527 | $28.64 |
+| 0.5 ATR stop, >$10, >$100M/day | 1,112 | 39 % | -$2.38 | -$2,649 | $27.82 |
+| limit entries | 2,987 | 32 % | -$3.23 | -$9,635 | $24.97 |
+| SPY above its open | 2,047 | 35 % | -$3.76 | -$7,688 | $27.86 |
+| all four | 121 | 39 % | -$1.17 | -$141 | $33.60 |
+
+Swing, max 3 days (`swing.py`, daily bars), picked on Nov 2021 - Dec 2024, judged on
+Jan 2025 - Dec 17 2026:
+
+| candidate | trades | win | per trade | total | max drawdown | $32 account |
+| --- | --- | --- | --- | --- | --- | --- |
+| pullback: RSI(2) < 5, above 50-day avg, sell on bounce or day 3 | 189 | 59 % | +$2.74 | +$517 | $743 | $47.47 (worst drop 20 %) |
+| breakout: 20-day high, 2.5 ATR stop, sell day 3 | 1,061 | 46 % | +$1.05 | +$1,110 | $2,837 | $33.02 (worst drop 34 %) |
+
+Both swing results are within noise (t = 0.7 and 0.4). Every swing variant made money in
+2023 and 2025 and lost in 2022, 2024 and 2026. The candidate list was chosen in Dec 2026
+(survivorship bias). The S&P 500 (SPY) rose 23 % over the same out-of-sample period.
