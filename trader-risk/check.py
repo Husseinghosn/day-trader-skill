@@ -53,8 +53,9 @@ What blocks an entry (on top):
                 "day_loss_used_usd" in trader/portfolio.json (today's realized
                 losses plus the risk at the stops of open positions, from the
                 broker), the larger of it and the broker log counts as used.
-                In percent mode a portfolio without a day_loss_used_usd of 0
-                or more blocks every entry
+                The base is never more than the budget. In percent mode a
+                portfolio without a day_loss_used_usd of 0 or more (or no
+                portfolio on a live account) blocks every entry
   trades        max_trades_per_day entries already placed today
   window        before no_entries_before or after no_entries_after (New York
                 time), or the market is closed (weekend, NYSE holiday, outside
@@ -353,13 +354,18 @@ def daily_loss_limit(c, portfolio, acct):
     pct = _f(c.get("max_daily_loss_pct"))
     if pct is not None and pct > 0:
         start = _f((portfolio or {}).get("day_start_settled_cash"))
-        if start is not None and start >= 0:
+        if start is not None and start >= 0 and start != float("inf"):
             base, what = start, "settled cash at the start of today"
         else:
             base = max(acct["cash"], 0.0)
             what = "settled cash now"
             warns.append("no \"day_start_settled_cash\" in trader/portfolio.json: the %s%% daily loss "
                          "limit is taken of the cash there now (%s)" % (_pct(pct), money(base)))
+        budget = _f(c.get("budget"))
+        if budget and budget > 0 and base > budget:
+            warns.append("the day-start settled cash %s is over the %s budget: the daily loss limit is "
+                         "taken of the budget" % (money(base), money(budget)))
+            base, what = budget, "budget (settled cash is more)"
         limit = _floor_cent(base * pct / 100.0)
         return limit, "%s%% of %s %s" % (_pct(pct), money(base), what), warns
     usd = _f(c.get("max_daily_loss_usd"))
@@ -444,7 +450,7 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
     if used_pf is not None and used_pf >= 0:
         if used_pf > loss_today:
             loss_today = used_pf
-    elif daily_how is not None and portfolio is not None:
+    elif daily_how is not None and (portfolio is not None or c.get("paper") is False):
         # percent mode on a real account: without the loss already used today the cap
         # could ignore earlier runs, so no entry passes
         used_missing = True

@@ -407,6 +407,19 @@ class DailyLossPercent(unittest.TestCase):
         self.assertEqual(verdicts(res), ["BLOCK"])                       # $3.50 > $3.17
         self.assertIn("over your $3.17 daily loss limit", reasons(res))
 
+    def test_no_portfolio_on_a_live_account_blocks(self):
+        res = self.run_one(None)
+        self.assertEqual(verdicts(res), ["BLOCK"])
+        self.assertIn("day_loss_used_usd\" is missing", reasons(res))
+
+    def test_the_base_never_goes_over_the_budget(self):
+        for big in (200, "Infinity"):
+            res = self.run_one({"cash": 31.72, "day_start_settled_cash": big, "day_loss_used_usd": 0,
+                                "positions": []})
+            self.assertLessEqual(res["today"]["daily_loss_limit"], 3.2, big)
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 200, "day_loss_used_usd": 0, "positions": []})
+        self.assertEqual(res["today"]["daily_loss_limit"], 3.2)
+
     def test_no_percent_keeps_the_dollar_limit(self):
         c = self.rh(max_daily_loss_pct=None, max_daily_loss_usd=4)
         res = self.run_one({"cash": 31.72, "day_start_settled_cash": 31.72, "day_loss_used_usd": 2.5,

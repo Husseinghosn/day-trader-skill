@@ -69,8 +69,9 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
    over 0, in any state (filled, partly filled, cancelled): filled quantity x average fill
    price, from today's `get_equity_orders`. Nothing else is added: not still-open buys (that
    can only make the limit smaller, the safe side), not sells (their proceeds are unsettled).
-   At 9:50 AM, before any buy, it is just settled cash now. Limit = 10% of it, rounded down to
-   the cent (the risk check does the math).
+   At 9:50 AM, before any buy, it is just settled cash now. Limit = 10% of it (of the budget
+   if settled cash is more than the budget), rounded down to the cent (the risk check does
+   the math).
    **Loss used today** (`day_loss_used_usd`, a number, 0 or more; write `0` when there is
    nothing, never leave it out: the risk check blocks every buy without it) = the sum of:
    - realized losses: for each symbol traded today, per round trip (a buy and the sale that
