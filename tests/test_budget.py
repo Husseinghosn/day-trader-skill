@@ -274,7 +274,10 @@ class SettledCashBudget(unittest.TestCase):
         self.assertEqual(out["sizing"]["budget"], 2000)
 
     def test_no_settled_cash_means_no_buy(self):
-        for pf in (None, {"cash": 0, "positions": []}, {"cash": "abc", "day_start_settled_cash": -1}):
+        for pf in (None, {"cash": 0, "positions": []}, {"cash": "abc", "day_start_settled_cash": -1},
+                   {"day_start_settled_cash": 32, "positions": []},
+                   {"cash": "NaN", "day_start_settled_cash": 32, "positions": []},
+                   {"cash": "Infinity", "day_start_settled_cash": 32, "positions": []}):
             code, text, err = self.sized(pf)
             self.assertEqual(code, 1, pf)
             self.assertIn("No buy", err, pf)

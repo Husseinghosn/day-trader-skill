@@ -310,16 +310,17 @@ def _usable(x):
 def settled_cash_budget(pf):
     """With "budget_from_settled_cash": true the budget is the day's total settled cash:
     trader/portfolio.json's "day_start_settled_cash", else its "cash" (the settled cash
-    now). Neither readable: no budget, so no buy. Returns (budget, how it was found)."""
+    now). The settled cash now must be readable and over $0, or no buy.
+    Returns (budget, how it was found, settled cash now)."""
     pf = pf if isinstance(pf, dict) else {}
+    cash = _usable(pf.get("cash"))
+    if cash is None or cash <= 0:
+        raise SizeError("the budget follows settled cash (\"budget_from_settled_cash\": true), but "
+                        "trader/portfolio.json has no settled cash (\"cash\") over $0 to read. No buy.")
     start = _usable(pf.get("day_start_settled_cash"))
     if start is not None and start > 0:
-        return start, "the settled cash at the start of today"
-    cash = _usable(pf.get("cash"))
-    if cash is not None and cash > 0:
-        return cash, "the settled cash now (no day_start_settled_cash in trader/portfolio.json)"
-    raise SizeError("the budget follows settled cash (\"budget_from_settled_cash\": true), but "
-                    "trader/portfolio.json has no settled cash over $0 to read. No buy.")
+        return start, "the settled cash at the start of today", cash
+    return cash, "the settled cash now (no day_start_settled_cash in trader/portfolio.json)", cash
 
 
 def size_trade(plan, cfg, budget=None, limit=None, price=None, cash=None, today=None):
@@ -826,7 +827,7 @@ def run_plan(a, cfg):
         cash = _f(pf.get("cash")) if isinstance(pf, dict) else None
     budget = a.budget
     if budget is None and cfg.get("budget_from_settled_cash"):
-        budget, how = settled_cash_budget(pf)
+        budget, how, cash = settled_cash_budget(pf)
         notes.append("Budget %s: %s (\"budget_from_settled_cash\": true)." % (money(budget), how))
     s = size_trade(plan, cfg, budget, limit, price, cash, today)
     order = bracket_order(s)

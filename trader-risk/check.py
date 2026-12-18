@@ -316,7 +316,7 @@ def account(cfg, portfolio, prices):
                             "nothing to check the orders against")
         return {"cash": budget, "shares": {}, "values": {}}, warnings
     cash = _f(portfolio.get("cash"))
-    if cash is None:
+    if cash is None or cash != cash or abs(cash) == float("inf"):
         raise RiskError("portfolio.json needs a \"cash\" number")
     shares, values = {}, {}
     for p in portfolio.get("positions", []):

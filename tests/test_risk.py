@@ -417,6 +417,11 @@ class DailyLossPercent(unittest.TestCase):
         res = self.run_one({"cash": 120.0, "day_start_settled_cash": 132.0, "day_loss_used_usd": 0, "positions": []})
         self.assertEqual(res["today"]["daily_loss_limit"], 13.2)            # 10% of $132, the $32 budget doesn't cap it
 
+    def test_a_cash_that_is_not_a_real_number_stops_the_check(self):
+        for bad in ("NaN", "Infinity"):
+            with self.assertRaises(check.RiskError):
+                self.run_one({"cash": bad, "day_start_settled_cash": 32, "day_loss_used_usd": 0, "positions": []})
+
     def test_an_infinite_day_start_falls_back_to_the_cash_now(self):
         res = self.run_one({"cash": 31.72, "day_start_settled_cash": "Infinity", "day_loss_used_usd": 0,
                             "positions": []})
