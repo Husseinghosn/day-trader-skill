@@ -80,3 +80,22 @@ Same data (daily bars 2021-11 to 2026-12-17, the 47 stocks the live scanner uses
 Each year is run from a fresh $32. Turtle by year: 2022 $26.63, 2023 $23.69, 2024 $34.59, 2025 $48.35, 2026 $26.91. Holy Grail by year: 2022 $31.73, 2023 $27.93, 2024 $15.57, 2025 $34.71, 2026 $44.99.
 
 Reading: Holy Grail has the best out-of-sample number but loses money over the whole period, so its out-of-sample result looks like luck. Turtle is the only one that makes money over the whole period, but it lost in 3 of 5 years, including 2026. The 47-stock list was chosen in Dec 2026, so every result is somewhat flattered (survivorship).
+
+## Round 4: ten well-known strategies, ranked (nothing live changed)
+
+`famous10.py` adds Double Seven (Connors), Turtle System 2, MACD crossover (Appel), NR7 breakout (Crabel) and the volatility breakout (Larry Williams) to the round 3 list, and runs the live opening range breakout on its own held-back months. Same limits, costs and 3-day hold. Held back: Jan 2025 to Dec 17 2026 (the live routine: Aug 3 to Dec 17 2026), split into three stretches, each from a fresh $32.
+
+| Rank | Strategy | Held-back trades | Win | Avg/trade | $32 ends at | Worst drop | Stretches up | Before 2025 ($32 ends at) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Double Seven | 269 | 49% | +$0.11 | $62.28 | $11.03 | 2/3 | $9.45 |
+| 2 | Holy Grail | 68 | 51% | +$0.22 | $46.94 | $10.16 | 3/3 | $14.60 |
+| 3 | Turtle System 1 | 216 | 44% | +$0.06 | $44.69 | $10.40 | 1/3 | $35.28 |
+| 4 | Connors RSI(2) | 167 | 56% | +$0.05 | $39.45 | $10.10 | 2/3 | $16.33 |
+| 5 | Turtle System 2 | 142 | 41% | +$0.02 | $34.79 | $15.83 | 2/3 | $39.57 |
+| 6 | MACD crossover | 153 | 46% | -$0.01 | $29.87 | $13.09 | 1/3 | $23.63 |
+| 7 | Opening range breakout (live) | 218 | 31% | -$0.03 | $24.40 | $8.33 | 0/3 | n/a |
+| 8 | Bollinger reversion | 139 | 42% | -$0.08 | $21.00 | $17.75 | 0/3 | $26.74 |
+| 9 | Williams volatility breakout | 397 | 59% | -$0.04 | $17.77 | $32.32 | 1/3 | $6.10 |
+| 10 | NR7 breakout | 233 | 27% | -$0.11 | $5.78 | $25.42 | 0/3 | $2.61 |
+
+Only Turtle System 1 and 2 make money both before 2025 and in the held-back period. Only Holy Grail made money in the last stretch (May to Dec 2026).
