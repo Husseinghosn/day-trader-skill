@@ -302,6 +302,26 @@ def money(x):
 
 # ---------------------------------------------------------------- plan mode (the default)
 
+def _usable(x):
+    v = _f(x) if not isinstance(x, bool) else None
+    return v if v is not None and 0 <= v < float("inf") else None
+
+
+def settled_cash_budget(pf):
+    """With "budget_from_settled_cash": true the budget is the day's total settled cash:
+    trader/portfolio.json's "day_start_settled_cash", else its "cash" (the settled cash
+    now). Neither readable: no budget, so no buy. Returns (budget, how it was found)."""
+    pf = pf if isinstance(pf, dict) else {}
+    start = _usable(pf.get("day_start_settled_cash"))
+    if start is not None and start > 0:
+        return start, "the settled cash at the start of today"
+    cash = _usable(pf.get("cash"))
+    if cash is not None and cash > 0:
+        return cash, "the settled cash now (no day_start_settled_cash in trader/portfolio.json)"
+    raise SizeError("the budget follows settled cash (\"budget_from_settled_cash\": true), but "
+                    "trader/portfolio.json has no settled cash over $0 to read. No buy.")
+
+
 def size_trade(plan, cfg, budget=None, limit=None, price=None, cash=None, today=None):
     """Pure function: one plan + your rules -> the sizing (a dict). qty may be 0.
 
@@ -800,11 +820,15 @@ def run_plan(a, cfg):
             notes.append("%s in %s is %s: not used (older than %d minutes). Sized at the plan's entry."
                          % (sym, ppath, ("from " + to_eastern(t).strftime("%Y-%m-%d %H:%M") + " New York")
                             if t else "undated", FRESH_MINUTES))
-    cash = None
+    cash, pf = None, None
     if a.portfolio and os.path.exists(a.portfolio):
         pf = read_json(a.portfolio, "portfolio")
         cash = _f(pf.get("cash")) if isinstance(pf, dict) else None
-    s = size_trade(plan, cfg, a.budget, limit, price, cash, today)
+    budget = a.budget
+    if budget is None and cfg.get("budget_from_settled_cash"):
+        budget, how = settled_cash_budget(pf)
+        notes.append("Budget %s: %s (\"budget_from_settled_cash\": true)." % (money(budget), how))
+    s = size_trade(plan, cfg, budget, limit, price, cash, today)
     order = bracket_order(s)
     if order and a.write:
         src = "trader/plan.json (%s %s %s)" % (s["symbol"], s["setup"] or "plan", s["date"] or today)
