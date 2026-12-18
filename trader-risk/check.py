@@ -53,7 +53,7 @@ What blocks an entry (on top):
                 "day_loss_used_usd" in trader/portfolio.json (today's realized
                 losses plus the risk at the stops of open positions, from the
                 broker), the larger of it and the broker log counts as used.
-                The base is never more than the budget. In percent mode a
+                In percent mode a
                 portfolio without a day_loss_used_usd of 0 or more (or no
                 portfolio on a live account) blocks every entry
   trades        max_trades_per_day entries already placed today
@@ -316,7 +316,7 @@ def account(cfg, portfolio, prices):
                             "nothing to check the orders against")
         return {"cash": budget, "shares": {}, "values": {}}, warnings
     cash = _f(portfolio.get("cash"))
-    if cash is None:
+    if cash is None or cash != cash or abs(cash) == float("inf"):
         raise RiskError("portfolio.json needs a \"cash\" number")
     shares, values = {}, {}
     for p in portfolio.get("positions", []):
@@ -361,11 +361,6 @@ def daily_loss_limit(c, portfolio, acct):
             what = "settled cash now"
             warns.append("no \"day_start_settled_cash\" in trader/portfolio.json: the %s%% daily loss "
                          "limit is taken of the cash there now (%s)" % (_pct(pct), money(base)))
-        budget = _f(c.get("budget"))
-        if budget and budget > 0 and base > budget:
-            warns.append("the day-start settled cash %s is over the %s budget: the daily loss limit is "
-                         "taken of the budget" % (money(base), money(budget)))
-            base, what = budget, "budget (settled cash is more)"
         limit = _floor_cent(base * pct / 100.0)
         return limit, "%s%% of %s %s" % (_pct(pct), money(base), what), warns
     usd = _f(c.get("max_daily_loss_usd"))

@@ -53,6 +53,9 @@ If `trader/config.json` does not exist, copy `config.example.json` into
 `trader/config.json` and ask the user for each value in plain words:
 
 - **budget**: how much money this is for. Only money they can afford to lose.
+  With `"budget_from_settled_cash": true` (the Robinhood routine), `size.py` uses
+  `day_start_settled_cash` from `trader/portfolio.json` (else its `cash`) as the budget
+  instead, and refuses to size when neither is over $0.
 - **cash_buffer_pct**: how much always stays in cash (default 10).
 - **max_loss_per_trade_usd**: the most one trade may lose if the stop fills at the stop (default 50).
 - **max_position_pct**, **max_order_usd**, **min_order_usd**: the biggest position (75% of the

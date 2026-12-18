@@ -321,6 +321,7 @@ class DailyLossPercent(unittest.TestCase):
         self.assertEqual(c["max_daily_loss_pct"], 10)
         self.assertNotIn("max_daily_loss_usd", c)
         self.assertIs(c["live_orders"], True)
+        self.assertIs(c["budget_from_settled_cash"], True)
         self.assertEqual((c["budget"], c["max_order_usd"], c["max_loss_per_trade_usd"], c["max_position_pct"]),
                          (32, 30, 2, 100))
 
@@ -412,13 +413,19 @@ class DailyLossPercent(unittest.TestCase):
         self.assertEqual(verdicts(res), ["BLOCK"])
         self.assertIn("day_loss_used_usd\" is missing", reasons(res))
 
-    def test_the_base_never_goes_over_the_budget(self):
-        for big in (200, "Infinity"):
-            res = self.run_one({"cash": 31.72, "day_start_settled_cash": big, "day_loss_used_usd": 0,
-                                "positions": []})
-            self.assertLessEqual(res["today"]["daily_loss_limit"], 3.2, big)
-        res = self.run_one({"cash": 31.72, "day_start_settled_cash": 200, "day_loss_used_usd": 0, "positions": []})
-        self.assertEqual(res["today"]["daily_loss_limit"], 3.2)
+    def test_the_base_is_the_full_settled_cash_not_the_budget(self):
+        res = self.run_one({"cash": 120.0, "day_start_settled_cash": 132.0, "day_loss_used_usd": 0, "positions": []})
+        self.assertEqual(res["today"]["daily_loss_limit"], 13.2)            # 10% of $132, the $32 budget doesn't cap it
+
+    def test_a_cash_that_is_not_a_real_number_stops_the_check(self):
+        for bad in ("NaN", "Infinity"):
+            with self.assertRaises(check.RiskError):
+                self.run_one({"cash": bad, "day_start_settled_cash": 32, "day_loss_used_usd": 0, "positions": []})
+
+    def test_an_infinite_day_start_falls_back_to_the_cash_now(self):
+        res = self.run_one({"cash": 31.72, "day_start_settled_cash": "Infinity", "day_loss_used_usd": 0,
+                            "positions": []})
+        self.assertEqual(res["today"]["daily_loss_limit"], 3.17)
 
     def test_no_percent_keeps_the_dollar_limit(self):
         c = self.rh(max_daily_loss_pct=None, max_daily_loss_usd=4)

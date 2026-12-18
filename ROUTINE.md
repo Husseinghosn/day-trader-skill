@@ -69,9 +69,12 @@ carried between runs; the broker (Robinhood) is the record of what was traded.
    over 0, in any state (filled, partly filled, cancelled): filled quantity x average fill
    price, from today's `get_equity_orders`. Nothing else is added: not still-open buys (that
    can only make the limit smaller, the safe side), not sells (their proceeds are unsettled).
-   At 9:50 AM, before any buy, it is just settled cash now. Limit = 10% of it (of the budget
-   if settled cash is more than the budget), rounded down to the cent (the risk check does
-   the math).
+   At 9:50 AM, before any buy, it is just settled cash now. Limit = 10% of it, rounded down to
+   the cent (the risk check does the math).
+   **Budget = the day's total settled cash** (`"budget_from_settled_cash": true`): sizing uses
+   the day-start settled cash from `trader/portfolio.json` as the budget, not the config's
+   fixed `budget` (kept only as a fallback number). If settled cash can't be read, write no
+   portfolio and make no buy that day (size.py and the risk check both refuse).
    **Loss used today** (`day_loss_used_usd`, a number, 0 or more; write `0` when there is
    nothing, never leave it out: the risk check blocks every buy without it) = the sum of:
    - realized losses: for each symbol traded today, per round trip (a buy and the sale that

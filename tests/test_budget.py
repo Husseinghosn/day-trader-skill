@@ -242,6 +242,61 @@ class PlanRules(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
 
+class SettledCashBudget(unittest.TestCase):
+    """"budget_from_settled_cash": true (the Robinhood routine): the budget is the day's total settled cash."""
+
+    def sized(self, pf, **over):
+        with tempfile.TemporaryDirectory() as d:
+            c = os.path.join(d, "config.json")
+            with open(c, "w") as fh:
+                json.dump(cfg(budget_from_settled_cash=True, **over), fh)
+            argv = ["--plan", PLAN, "--config", c, "--now", NOW, "--json", "--portfolio", os.path.join(d, "pf.json")]
+            if pf is not None:
+                with open(os.path.join(d, "pf.json"), "w") as fh:
+                    json.dump(pf, fh)
+            return run(argv)
+
+    def test_the_robinhood_config_turns_it_on_and_keeps_the_fallback(self):
+        with open(os.path.join(ROOT, "trader-budget", "config.robinhood.example.json")) as fh:
+            c = json.load(fh)
+        self.assertIs(c["budget_from_settled_cash"], True)
+        self.assertEqual(c["budget"], 32)
+
+    def test_the_budget_is_the_day_start_settled_cash(self):
+        code, text, _ = self.sized({"cash": 2000, "day_start_settled_cash": 3000, "positions": []})
+        out = json.loads(text)
+        self.assertEqual(out["sizing"]["budget"], 3000)
+        self.assertEqual(out["sizing"]["cash_buffer"], 300)                  # 10% of 3000, not of the 5000 config
+        self.assertTrue(any("the settled cash at the start of today" in n for n in out["notes"]))
+
+    def test_without_day_start_it_is_the_settled_cash_now(self):
+        out = json.loads(self.sized({"cash": 2000, "positions": []})[1])
+        self.assertEqual(out["sizing"]["budget"], 2000)
+
+    def test_no_settled_cash_means_no_buy(self):
+        for pf in (None, {"cash": 0, "positions": []}, {"cash": "abc", "day_start_settled_cash": -1},
+                   {"day_start_settled_cash": 32, "positions": []},
+                   {"cash": "NaN", "day_start_settled_cash": 32, "positions": []},
+                   {"cash": "Infinity", "day_start_settled_cash": 32, "positions": []}):
+            code, text, err = self.sized(pf)
+            self.assertEqual(code, 1, pf)
+            self.assertIn("No buy", err, pf)
+
+    def test_an_explicit_budget_flag_still_wins(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = os.path.join(d, "config.json")
+            with open(c, "w") as fh:
+                json.dump(cfg(budget_from_settled_cash=True), fh)
+            out = json.loads(run(["--plan", PLAN, "--config", c, "--now", NOW, "--json", "--budget", "4000",
+                                  "--portfolio", os.path.join(d, "none")])[1])
+        self.assertEqual(out["sizing"]["budget"], 4000)
+
+    def test_off_by_default(self):
+        out = json.loads(run(["--plan", PLAN, "--config", CFG, "--now", NOW, "--json",
+                              "--portfolio", "/nonexistent"])[1])
+        self.assertEqual(out["sizing"]["budget"], 5000)
+
+
 class WeightsMode(unittest.TestCase):
     """v1's split, kept behind --weights / --targets: $5,000, 10% cash, 25% cap."""
 

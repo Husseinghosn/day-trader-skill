@@ -1,5 +1,6 @@
 {
   "budget": 32,
+  "budget_from_settled_cash": true,
   "cash_buffer_pct": 5,
   "max_position_pct": 100,
   "max_order_usd": 30,
