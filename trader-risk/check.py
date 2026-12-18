@@ -45,7 +45,17 @@ What blocks an entry (on top):
                 cannot understate the risk
   reward:risk   (target - entry) / (entry - stop) under min_reward_risk
   daily loss    the max losses at the stops of today's entries plus this one
-                over max_daily_loss_usd (win or lose, each counts in full)
+                over the daily loss limit (win or lose, each counts in full).
+                The limit is max_daily_loss_usd, or, when max_daily_loss_pct
+                is set, that percent of the settled cash at the start of the
+                day ("day_start_settled_cash" in trader/portfolio.json; without
+                it, of the cash there now, which is never more). With
+                "day_loss_used_usd" in trader/portfolio.json (today's realized
+                losses plus the risk at the stops of open positions, from the
+                broker), the larger of it and the broker log counts as used.
+                The base is never more than the budget. In percent mode a
+                portfolio without a day_loss_used_usd of 0 or more (or no
+                portfolio on a live account) blocks every entry
   trades        max_trades_per_day entries already placed today
   window        before no_entries_before or after no_entries_after (New York
                 time), or the market is closed (weekend, NYSE holiday, outside
@@ -69,8 +79,8 @@ import sys
 
 DEFAULTS = {
     "budget": None, "cash_buffer_pct": 10, "max_position_pct": 75, "max_order_usd": 4000,
-    "min_order_usd": 5, "max_loss_per_trade_usd": 50, "max_daily_loss_usd": 150, "max_trades_per_day": 3,
-    "max_orders_per_day": 10, "min_reward_risk": 1.0, "require_stop": True,
+    "min_order_usd": 5, "max_loss_per_trade_usd": 50, "max_daily_loss_usd": 150, "max_daily_loss_pct": None,
+    "max_trades_per_day": 3, "max_orders_per_day": 10, "min_reward_risk": 1.0, "require_stop": True,
     "no_entries_before": "09:45", "no_entries_after": "15:30", "flat_by": "15:55",
     "paper": True, "blocked": [], "allow_options": False, "allow_margin": False, "allow_short": False,
     "pdt_guard": False,
@@ -326,6 +336,44 @@ def account(cfg, portfolio, prices):
     return {"cash": cash, "shares": shares, "values": values}, warnings
 
 
+def _floor_cent(x):
+    """Dollars to the cent, rounded down (3.172 -> 3.17), so a limit is never rounded up."""
+    return int(float(x) * 100 + 1e-6) / 100.0
+
+
+def daily_loss_limit(c, portfolio, acct):
+    """The daily loss limit in dollars, or None for no limit.
+
+    max_daily_loss_pct (a percent, over 0) wins over max_daily_loss_usd: it is that
+    percent of the settled cash at the start of the day, portfolio.json's
+    "day_start_settled_cash". Without that number it is a percent of the cash in
+    portfolio.json now, which buys today can only have made smaller. A percent
+    limit is always enforced, even when it comes to $0.
+    Returns (limit or None, how it was worked out or None, warnings)."""
+    warns = []
+    pct = _f(c.get("max_daily_loss_pct"))
+    if pct is not None and pct > 0:
+        start = _f((portfolio or {}).get("day_start_settled_cash"))
+        if start is not None and start >= 0 and start != float("inf"):
+            base, what = start, "settled cash at the start of today"
+        else:
+            base = max(acct["cash"], 0.0)
+            what = "settled cash now"
+            warns.append("no \"day_start_settled_cash\" in trader/portfolio.json: the %s%% daily loss "
+                         "limit is taken of the cash there now (%s)" % (_pct(pct), money(base)))
+        budget = _f(c.get("budget"))
+        if budget and budget > 0 and base > budget:
+            warns.append("the day-start settled cash %s is over the %s budget: the daily loss limit is "
+                         "taken of the budget" % (money(base), money(budget)))
+            base, what = budget, "budget (settled cash is more)"
+        limit = _floor_cent(base * pct / 100.0)
+        return limit, "%s%% of %s %s" % (_pct(pct), money(base), what), warns
+    usd = _f(c.get("max_daily_loss_usd"))
+    if usd:
+        return usd, None, warns
+    return None, None, warns
+
+
 def rec_day(rec):
     return str(rec.get("date") or str(rec.get("at", ""))[:10])
 
@@ -394,6 +442,18 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                             "the daily loss" % (r.get("side"), r.get("symbol")))
         else:
             loss_today += ml
+    daily, daily_how, daily_warns = daily_loss_limit(c, portfolio, acct)
+    top_warn.extend(daily_warns)
+    raw_used = (portfolio or {}).get("day_loss_used_usd")
+    used_pf = _f(raw_used) if not isinstance(raw_used, bool) else None
+    used_missing = False
+    if used_pf is not None and used_pf >= 0:
+        if used_pf > loss_today:
+            loss_today = used_pf
+    elif daily_how is not None and (portfolio is not None or c.get("paper") is False):
+        # percent mode on a real account: without the loss already used today the cap
+        # could ignore earlier runs, so no entry passes
+        used_missing = True
     placed_keys = {(str(r.get("symbol", "")).upper(), r.get("side")) for r in done_today}
     win_reasons, win_warns = window_check(now_et, c)
     pdt_n, pdt_list = day_trades(state, today) if c.get("pdt_guard") else (0, [])
@@ -612,13 +672,16 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                     elif min_rr:
                         later.append("reward:risk: no target to measure it against (min_reward_risk %s)"
                                      % _num(min_rr))
-            daily = _f(c.get("max_daily_loss_usd"))
-            if daily and max_loss is not None:
+            if used_missing:
+                later.append("daily loss: \"day_loss_used_usd\" is missing or not a number of 0 or more "
+                             "in trader/portfolio.json (%r), so the loss already used today is unknown"
+                             % (raw_used,))
+            if daily is not None and max_loss is not None:
                 used = loss_today + batch_loss
                 if used + max_loss > daily + CENT:
                     later.append("daily loss: %s already at risk today plus %s for this one = %s, over your %s "
-                                 "daily loss limit" % (money(used), money(max_loss), money(used + max_loss),
-                                                       money(daily)))
+                                 "daily loss limit%s" % (money(used), money(max_loss), money(used + max_loss),
+                                                         money(daily), (" (%s)" % daily_how) if daily_how else ""))
             cap_t = int(c.get("max_trades_per_day") or 0)
             if cap_t and len(entries_today) + batch_entries >= cap_t:
                 later.append("trades: %d entries placed today plus %d passed earlier in this batch, your limit "
@@ -637,10 +700,11 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                                if _f(c.get("max_loss_per_trade_usd")) else "",
                                ("%.2f" % rr) if rr is not None else "n/a",
                                (" (min %s)" % _num(c["min_reward_risk"])) if _f(c.get("min_reward_risk")) else ""))
-            if daily or cap_t:
-                info.append("today before this: %d of %s trades, %s of %s daily loss"
+            if daily is not None or cap_t:
+                info.append("today before this: %d of %s trades, %s of %s daily loss%s"
                             % (len(entries_today) + batch_entries, cap_t or "unlimited",
-                               money(loss_today + batch_loss), money(daily) if daily else "no limit on"))
+                               money(loss_today + batch_loss), money(daily) if daily is not None else "no limit on",
+                               (" (%s)" % daily_how) if daily_how else ""))
 
         # duplicates and the daily order limit
         key = (sym, side)
@@ -701,7 +765,9 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
         "warnings": top_warn,
         "cash_after": round(acct["cash"], 2),
         "today": {"orders_placed": count_today, "entries_placed": len(entries_today),
-                  "loss_at_risk": round(loss_today, 2), "day_trades_5d": pdt_n if c.get("pdt_guard") else None},
+                  "loss_at_risk": round(loss_today, 2),
+                  "daily_loss_limit": round(daily, 2) if daily is not None else None,
+                  "day_trades_5d": pdt_n if c.get("pdt_guard") else None},
     }
 
 

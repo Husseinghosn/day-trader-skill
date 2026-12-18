@@ -71,7 +71,7 @@ batch that is fine order by order but breaks a limit together is caught.
 | stop | (entries) no stop while `require_stop` is true (a bracket `stop_loss_stop_price`, or the order's plan stop); a stop on the wrong side of the entry |
 | loss | (entries) qty x (entry minus stop) over `max_loss_per_trade_usd` |
 | reward:risk | (entries) (target minus entry) / (entry minus stop) under `min_reward_risk` |
-| daily loss | (entries) the max losses at the stops of today's entries, plus this one, over `max_daily_loss_usd` |
+| daily loss | (entries) the max losses at the stops of today's entries, plus this one, over `max_daily_loss_usd`, or over `max_daily_loss_pct` percent of `day_start_settled_cash` in `trader/portfolio.json` when that percent is set |
 | trades | (entries) `max_trades_per_day` entries already placed today |
 | window | (entries) before `no_entries_before` or after `no_entries_after`, or the market is closed |
 | pdt | (entries, only with `pdt_guard` true) 3 day trades already in the last 5 business days |
@@ -87,6 +87,14 @@ How the numbers work:
   used, and it says so.
 - **Daily loss** counts the full max loss of every entry placed today, win or
   lose, as trader-broker logged it. Three full-size trades use up a $150 day.
+  With `max_daily_loss_pct` set, the limit is that percent of the settled
+  cash at the start of the day (`day_start_settled_cash` in
+  `trader/portfolio.json`, else the cash there now), rounded down to the cent,
+  and it wins over `max_daily_loss_usd`. When the portfolio has
+  `day_loss_used_usd` (realized losses plus open risk, from the broker), the
+  larger of it and the broker log counts as already used. In percent mode a
+  portfolio without a `day_loss_used_usd` of 0 or more blocks every entry
+  (exits still pass).
 - **The window** is New York time, worked out in the tool (daylight saving
   included), never from the computer's clock zone. Weekends and NYSE holidays
   are closed. On a 1:00 p.m. early close the window ends 3 hours earlier too.
